@@ -182,7 +182,7 @@ def api_key():
 
 
 def models_catalog():
-    return {m["id"]: m for m in http_json(API + "/models")["data"]}
+    return {m["id"]: m for m in http_json(API + "/models", timeout=20)["data"]}
 
 
 def free_models(catalog):
@@ -224,6 +224,8 @@ def _retry(fn, attempts=3):
                 raise
             e.close()
             time.sleep(4 * (n + 1))
+        except P.Unreachable:
+            raise
         except Exception:  # noqa: BLE001
             if n == attempts - 1:
                 raise
@@ -231,9 +233,13 @@ def _retry(fn, attempts=3):
 
 
 def extract_model(key, model):
-    """Which model pulls the names out of a live answer: the small OpenRouter model, or, when the run
-    has no OpenRouter key, the model that gave the answer."""
-    if isinstance(key, Ctx) and "openrouter" not in key.keys:
+    """Which model pulls the names out of a live answer. The one the user chose (--extract-model); else a
+    direct provider's own model, so answer text never goes to a provider the user did not name; else, for
+    OpenRouter models, the small OpenRouter model."""
+    chosen = getattr(key, "extract", None)
+    if chosen:
+        return chosen
+    if isinstance(key, Ctx) and provider_of(model) != "openrouter":
         return model
     return EXTRACT_MODEL
 
@@ -280,6 +286,10 @@ def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
     except urllib.error.HTTPError as e:
         r["error"] = f"HTTP {e.code}"
         e.close()
+        return r
+    except P.Unreachable as e:
+        r["error"] = "unreachable"
+        r["error_detail"] = str(e)
         return r
     except Exception as e:  # noqa: BLE001 - one bad call must not kill a long run
         r["error"] = type(e).__name__
@@ -404,13 +414,16 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
     assumed = 0.0   # what calls without a reported cost are assumed to have cost
     fatal = None
     refused = {}   # provider -> HTTP code, for providers that refused the key (their models are skipped)
+    unreachable = {}   # provider -> why, for local servers that could not be reached (their models are skipped)
+    ran = set()    # models that got at least one answer written in this run
     budget_stop = False
     pending = list(jobs)
     with open(out_path, "a", encoding="utf-8", newline="\n") as f, ThreadPoolExecutor(max(1, workers)) as ex:
         running = {}   # future -> model
 
         def live_jobs():
-            pending[:] = [j for j in pending if j[0] not in disabled and provider_of(j[0]) not in refused]
+            pending[:] = [j for j in pending if j[0] not in disabled and provider_of(j[0]) not in refused
+                          and provider_of(j[0]) not in unreachable]
             return pending
 
         def fill():
@@ -471,7 +484,10 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
                         priced.add(m)
                 if "error" in r:
                     pv = provider_of(m)
-                    if r["error"] == "HTTP 402" and not fatal:
+                    if r["error"] == "unreachable" and pv not in unreachable:
+                        unreachable[pv] = r.get("error_detail", "could not be reached")
+                        log(f"  {unreachable[pv]} Skipping its models; the others go on.")
+                    elif r["error"] == "HTTP 402" and not fatal:
                         fatal = (pv, r["error"])
                     elif r["error"] in ("HTTP 401", "HTTP 403") and pv not in refused:
                         refused[pv] = r["error"]
@@ -484,6 +500,7 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
                 else:
                     ok += 1
                     fails[m] = 0
+                    ran.add(m)
                 if n % 25 == 0:
                     log(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
             fill()
@@ -493,10 +510,17 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
     if fatal:
         raise SystemExit(f"{fatal[0]} says credit ran out or payment is needed ({fatal[1]}). "
                          "Answers paid so far are saved; rerun to continue.")
+    if unreachable and not ok:
+        raise ValueError(next(iter(unreachable.values())))
     if refused and not ok:
         pv = next(iter(refused))
         raise ValueError(f"{pv} refused the key ({refused[pv]}), so nothing was measured. "
                          f"{P.key_hint(pv).replace('set', 'Check', 1)}.")
+    for m in dict.fromkeys(j[0] for j in pending):   # a model that never got to run says why
+        if m not in ran and m not in disabled and provider_of(m) not in refused and provider_of(m) not in unreachable \
+                and ceilings.get(m, 0.0) > 0:
+            log(f"  warning: {m} was not run: one call can cost up to {ceilings[m]:.3f} USD, "
+                f"more than the budget left ({max(0.0, budget - spent):.3f} USD). Raise --budget, or drop it.")
     if budget_stop and any(j[0] not in disabled for j in pending):
         log(f"stopped before the next call could pass the budget ({spent:.2f} of {budget:.2f} USD spent). "
             "Run again with a higher --budget to continue.")
@@ -892,11 +916,16 @@ def write_json(path, data):
         f.write("\n")
 
 
-def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None):
+def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None, extract=None):
     """Resolve --models, check the live-mode rules, find prices and keys. Raises ValueError with a plain message.
 
-    Returns (models, catalog, prices, ctx); ctx is None for an estimate (no key needed)."""
+    Returns (models, catalog, prices, ctx); ctx is None for an estimate (no key needed).
+    `extract` is the model that extracts names from live answers; without it a direct provider extracts
+    with its own model, so keys and answer text stay with the providers named in `models`."""
     catalog_fn = catalog_fn or models_catalog
+    if extract:
+        P.check_model(extract)
+        extract = P.canon(extract)
     overrides = P.parse_price_args(price_args)
     catalog = catalog_fn() if spec == "free" else None
     models = resolve_models(spec, catalog)
@@ -909,20 +938,19 @@ def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None):
                 f"live mode searches the web, and that is only built in for OpenRouter models and perplexity: "
                 f"(not {', '.join(bad)}). Use the OpenRouter id for live mode (for example openai/gpt-6-luna), "
                 "or use --mode list for direct models.")
-    direct = [m for m in models if provider_of(m) not in ("openrouter", "local")]
+    used = list(models) + ([extract] if extract and mode == "live" else [])
+    direct = [m for m in used if provider_of(m) not in ("openrouter", "local")]
     keys = {}
     if not estimate_only:
-        need = sorted({provider_of(m) for m in models} - {"local"}, key=lambda x: (x != "openrouter", x))
-        if mode == "live" and "openrouter" not in need and P.find_key("openrouter"):
-            need.append("openrouter")   # lets a cheap OpenRouter model extract the names from live answers
+        need = sorted({provider_of(m) for m in used} - {"local"}, key=lambda x: (x != "openrouter", x))
         keys = {pv: P.find_key(pv) for pv in need}
         lacking = [pv for pv in need if not keys[pv]]
         if lacking:
             raise ValueError("; ".join(P.key_hint(pv) for pv in lacking)
                              + ". Use --estimate to see the cost without a key.")
-        if "local" in {provider_of(m) for m in models}:
+        if "local" in {provider_of(m) for m in used}:
             P.local_base()   # fail early on a bad MENTIONSCOPE_LOCAL_URL
-    if catalog is None and (any(provider_of(m) == "openrouter" for m in models)
+    if catalog is None and (any(provider_of(m) == "openrouter" for m in used)
                             or any(m not in overrides for m in direct)):
         try:  # the public price list sets each model's price ceiling for --budget; no key needed
             catalog = catalog_fn()
@@ -943,7 +971,8 @@ def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None):
         raise ValueError("no price known for " + ", ".join(unpriced) + ", so --budget could not cap it. "
                          f"Pass --price {unpriced[0]}=IN,OUT (USD per 1 million input and output tokens), "
                          "for example --price " + f"{unpriced[0]}=1.00,4.00")
-    return models, catalog, prices, (None if estimate_only else Ctx({k: x for k, x in keys.items() if x}, prices))
+    return models, catalog, prices, (None if estimate_only else
+                                     Ctx({k: x for k, x in keys.items() if x}, prices, extract if mode == "live" else None))
 
 
 def main(argv=None):
@@ -965,6 +994,9 @@ def main(argv=None):
     ap.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT",
                     help="USD per 1M input,output tokens for a direct model, e.g. openai:gpt-x=2.5,10 "
                          "(repeatable). Overrides or fills in the price list; needed when a direct model has no price there")
+    ap.add_argument("--extract-model", metavar="MODEL", default=None,
+                    help="live mode: the model that extracts names from each answer, e.g. openrouter:deepseek/deepseek-v4.1-flash-1214. "
+                         "Default: the answering model itself for a direct provider, so answer text goes only to providers you named")
     ap.add_argument("--workers", type=positive_int, default=6)
     ap.add_argument("--runs", type=positive_int, default=1,
                     help="ask every model every question this many times (default 1); repeats show how stable the answers are")
@@ -993,7 +1025,7 @@ def main(argv=None):
     questions = read_questions(a.questions)
     if not questions:
         ap.error(f"no questions found in {a.questions}")
-    models, catalog, prices, ctx = prepare(a.models, mode, a.price, a.estimate)
+    models, catalog, prices, ctx = prepare(a.models, mode, a.price, a.estimate, extract=a.extract_model)
     if a.estimate:
         rows, missing = estimate(questions, models, mode, catalog or {}, a.runs, prices)
         total = sum(c for _, c in rows)

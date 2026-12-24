@@ -23,6 +23,10 @@ LOCAL_DEFAULT = "http://localhost:11434/v1"
 LOCAL_ENV = "MENTIONSCOPE_LOCAL_URL"
 
 
+class Unreachable(Exception):
+    """A local model server that cannot be reached. Not retried: a stopped server does not come back in 2 seconds."""
+
+
 class Provider(NamedTuple):
     name: str
     url: str            # full chat endpoint ("" for local: built from MENTIONSCOPE_LOCAL_URL)
@@ -82,9 +86,10 @@ class Price(NamedTuple):
 class Ctx:
     """What a call needs besides the model: keys per provider and prices per model."""
 
-    def __init__(self, keys=None, prices=None):
+    def __init__(self, keys=None, prices=None, extract=None):
         self.keys = dict(keys or {})
         self.prices = dict(prices or {})
+        self.extract = extract   # model that extracts names from live answers, only when the user chose one
 
     def __repr__(self):  # never show keys
         return f"Ctx(providers={sorted(self.keys)})"
@@ -241,6 +246,7 @@ def _post(url, body, key=None, headers=None, timeout=120):
                 text = e.read(4096).decode("utf-8", "replace")
             except Exception:  # noqa: BLE001
                 text = ""
+            e.mentionscope_text = text   # lets an adapter see why a 400 happened; never printed
             if _CREDIT.search(text):
                 e.close()
                 raise urllib.error.HTTPError(url, 402, "insufficient credit", {}, io.BytesIO(b"")) from None
@@ -275,12 +281,11 @@ def _openai_compat(spec, url, key, mid, messages, web, max_tokens):
     try:
         j = _post(url, body, key, headers)
     except urllib.error.HTTPError as e:
-        if e.code != 400:
+        if e.code != 400 or "temperature" not in body:
             raise
-        e.close()   # some models refuse temperature or one token parameter: retry once, plainer
-        body.pop("temperature", None)
-        body.pop(spec.token_param, None)
-        body["max_completion_tokens" if spec.token_param == "max_tokens" else "max_tokens"] = max(max_tokens, 1200)
+        e.close()   # some models (reasoning models) refuse temperature: retry once without it, same token parameter
+        body.pop("temperature")
+        body[spec.token_param] = max(max_tokens, 1200)   # reasoning tokens count against the limit
         j = _post(url, body, key, headers)
     msg = (j.get("choices") or [{}])[0].get("message") or {}
     sources = []
@@ -300,7 +305,15 @@ def _anthropic(spec, url, key, mid, messages, web, max_tokens):
         body["system"] = system
     if not web:
         body["temperature"] = 0.7
-    j = _post(url, body, None, {"x-api-key": key, "anthropic-version": "2023-06-01"})
+    hdrs = {"x-api-key": key, "anthropic-version": "2023-06-01"}
+    try:
+        j = _post(url, body, None, hdrs)
+    except urllib.error.HTTPError as e:
+        if e.code != 400 or "temperature" not in body or "temperature" not in getattr(e, "mentionscope_text", "").lower():
+            raise
+        e.close()   # this model does not take a temperature: retry once without it
+        body.pop("temperature")
+        j = _post(url, body, None, hdrs)
     u = j.get("usage") or {}
     return _text(j.get("content")), [], _num(u.get("input_tokens")), _num(u.get("output_tokens"))
 
@@ -315,8 +328,16 @@ def chat(key, model, messages, web=False, max_tokens=300):
     if prov == "openrouter":
         return _openrouter(ctx.keys.get("openrouter"), mid, messages, web, max_tokens)
     if prov == "local":
-        text, sources, _, _ = _openai_compat(spec, local_base() + "/chat/completions", None, mid, messages,
-                                             False, max_tokens)
+        base = local_base()
+        try:
+            text, sources, _, _ = _openai_compat(spec, base + "/chat/completions", None, mid, messages, False, max_tokens)
+        except urllib.error.HTTPError:
+            raise
+        except (urllib.error.URLError, OSError) as e:
+            why = str(getattr(e, "reason", e)) or type(e).__name__
+            raise Unreachable(f"could not reach the local model server at {base} ({why}). Is it running? "
+                              "Ollama: start it (ollama serve) and pull the model; LM Studio: start its local server. "
+                              f"If it listens elsewhere, set {LOCAL_ENV}.") from None
         return text, [], 0.0
     k = ctx.keys.get(prov)
     if not k:

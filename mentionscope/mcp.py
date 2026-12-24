@@ -168,8 +168,9 @@ TOOLS = [
                     "schema.html (JSON-LD) and robots-ai.txt into out_dir. Writes three local files; refuses to overwrite "
                     "existing ones unless overwrite=true. Returns the list of files written. Free.",
      "inputSchema": _obj({"facts": {"type": "object", "description": "The facts: name and url are required."},
-                          "facts_path": {"type": "string", "description": "Alternative to facts: path of a facts.json file."},
-                          "out_dir": {**STR, "description": "Folder to write into (created if missing)."},
+                          "facts_path": {"type": "string", "description": "Alternative to facts: path of a facts.json file inside the working folder."},
+                          "out_dir": {**STR, "description": "Folder to write into (created if missing): a relative path inside the "
+                                                "server's working folder, no '..'."},
                           "overwrite": {"type": "boolean", "default": False}}, ["out_dir"]),
      "annotations": _ann("Write llms.txt, JSON-LD and robots.txt block", False, False)},
     {"name": "estimate", "title": "Estimate the cost of a visibility run",
@@ -196,7 +197,11 @@ TOOLS = [
                           "confirm_spend": {"type": "boolean",
                                             "description": "Must be true, and only after the user agreed to the cost."},
                           "price": PRICE,
-                          "out": {"type": "string", "description": "Results file (JSON lines). Default: a new file in the working folder."}},
+                          "extract_model": {"type": "string", "description": "Live mode only: model that extracts names from answers, "
+                                            "e.g. openrouter:<id>. Default: the answering model itself, so answer text goes only "
+                                            "to providers you named."},
+                          "out": {"type": "string", "description": "Results file: a relative path ending in .jsonl inside the server's "
+                                  "working folder, new or an earlier mentionscope results file (it is appended to). Default: a new file."}},
                          ["questions", "brand", "models", "budget_usd", "confirm_spend"]),
      "annotations": _ann("Start a visibility measurement (SPENDS MONEY)", False, True, False)},
     {"name": "visibility_status", "title": "Check a visibility job",
@@ -239,7 +244,10 @@ class ToolError(Exception):
 # ---------- the server ----------
 
 class Server:
-    def __init__(self, chat_fn=None, catalog_fn=None, scan_fn=None, audit_fn=None, log=None):
+    def __init__(self, chat_fn=None, catalog_fn=None, scan_fn=None, audit_fn=None, log=None, root=None):
+        # Every path a tool reads or writes must stay inside this folder (the server's working folder by default,
+        # or MENTIONSCOPE_MCP_ROOT, which only the person who starts the server can set).
+        self.root = os.path.realpath(root or os.environ.get("MENTIONSCOPE_MCP_ROOT") or os.getcwd())
         self.chat_fn = chat_fn or V.chat
         self.catalog_fn = catalog_fn
         self.scan_fn = scan_fn or scanner.scan
@@ -257,8 +265,9 @@ class Server:
         method, mid = msg.get("method"), msg.get("id")
         if method is None:
             return None   # a response from the client: nothing to do
-        if not isinstance(method, str) or (mid is not None and (isinstance(mid, bool) or not isinstance(mid, (str, int)))):
-            return self._err(mid if isinstance(mid, (str, int)) else None, INVALID_REQUEST, "Invalid request")
+        if not isinstance(method, str) or ("id" in msg and (isinstance(mid, bool) or not isinstance(mid, (str, int)))):
+            return self._err(mid if isinstance(mid, (str, int)) and not isinstance(mid, bool) else None,
+                             INVALID_REQUEST, "Invalid request")
         if "id" not in msg:
             return None   # notification (initialized, cancelled, ...): never answered
         params = msg.get("params")
@@ -335,6 +344,10 @@ class Server:
             return getattr(self, "tool_" + name)(args)
         except ToolError as e:
             return fail(str(e))
+        except FileNotFoundError as e:
+            return fail(f"file not found: {e.filename}" if e.filename else "file not found")
+        except PermissionError as e:
+            return fail(f"permission denied: {e.filename}" if e.filename else "permission denied")
         except (ValueError, OSError, SystemExit) as e:
             return fail(str(e) or type(e).__name__)
         except Exception as e:  # noqa: BLE001
@@ -359,26 +372,46 @@ class Server:
                                  a.get("audiences") or [])
         return ok("\n".join(qs), {"questions": qs, "count": len(qs)})
 
+    def _path(self, p, what, must_exist=False):
+        """An absolute path for `p`, which must resolve to somewhere inside the server's folder."""
+        if not isinstance(p, str) or not p.strip() or "\0" in p:
+            raise ToolError(f"{what} must be a path")
+        if ".." in p.replace("\\", "/").split("/"):
+            raise ToolError(f"{what} must not contain '..'. Use a path inside {self.root}")
+        full = os.path.realpath(p if os.path.isabs(p) else os.path.join(self.root, p))
+        try:
+            inside = os.path.commonpath([full, self.root]) == self.root
+        except ValueError:   # another drive
+            inside = False
+        if not inside:
+            raise ToolError(f"{what} must be inside the server's working folder ({self.root}). "
+                            "Use a relative path such as results/run1.jsonl.")
+        if must_exist and not os.path.exists(full):
+            raise ToolError(f"{what}: file not found: {p}")
+        return full
+
     def tool_fix(self, a):
         if ("facts" in a) == ("facts_path" in a):
             raise ToolError("give exactly one of facts (an object) or facts_path (a file)")
+        out_dir = self._path(a["out_dir"], "out_dir")
         facts = a.get("facts")
         if facts is None:
             from .textio import read_text
             try:
-                facts = json.loads(read_text(a["facts_path"]))
+                facts = json.loads(read_text(self._path(a["facts_path"], "facts_path", True)))
             except json.JSONDecodeError as e:
                 raise ToolError(f"{a['facts_path']} is not valid JSON (line {e.lineno}: {e.msg})") from None
-        paths = fixgen.write_files(facts, a["out_dir"], bool(a.get("overwrite", False)))
+        paths = fixgen.write_files(facts, out_dir, bool(a.get("overwrite", False)))
         files = [os.path.abspath(p) for p in paths]
         return ok("Files written:\n" + "\n".join(files) + "\nPut llms.txt at the site root, schema.html inside <head> of "
                   "the homepage, merge robots-ai.txt into robots.txt, then scan again.", {"files": files})
 
     def _questions(self, q):
         if isinstance(q, str):
-            if not os.path.isfile(q):
+            path = self._path(q, "questions", True)
+            if not os.path.isfile(path):
                 raise ToolError(f"questions file not found: {q}")
-            qs = V.read_questions(q)
+            qs = V.read_questions(path)
         else:
             seen, qs = set(), []
             for x in q:
@@ -418,9 +451,10 @@ class Server:
             raise ToolError("budget_usd must be above 0")
         qs, mode, runs = self._questions(a["questions"]), self._mode(a), a.get("runs", 1)
         brand = V.Brand(a["brand"], a.get("aliases") or [], a.get("domain", ""))
-        models, catalog, prices, ctx = V.prepare(a.get("models", "default"), mode, a.get("price") or [], False, self.catalog_fn)
         job_id = uuid.uuid4().hex[:12]
-        out = os.path.abspath(a.get("out") or f"mentionscope-{job_id}.jsonl")
+        out = self._results_path(a.get("out") or f"mentionscope-{job_id}.jsonl")
+        models, catalog, prices, ctx = V.prepare(a.get("models", "default"), mode, a.get("price") or [], False,
+                                                 self.catalog_fn, a.get("extract_model"))
         with self.lock:
             if any(j["out"] == out and j["thread"].is_alive() for j in self.jobs.values()):
                 raise ToolError("a job is already running for that results file")
@@ -432,7 +466,7 @@ class Server:
             try:
                 V.run(qs, models, brand, out, mode, budget, 4, ctx, chat_fn=self.chat_fn, runs=runs,
                       catalog=catalog, log=lambda m: job["log"].append(str(m)))
-            except SystemExit as e:
+            except (SystemExit, ValueError) as e:
                 job["error"] = str(e)
             except Exception as e:  # noqa: BLE001
                 job["error"] = f"{type(e).__name__}: {e}"
@@ -444,6 +478,24 @@ class Server:
         info = {"job_id": job_id, "total": job["total"], "budget_usd": budget, "results_file": out, "state": "running"}
         return ok(f"Started job {job_id}: {job['total']} answers, budget {budget:.2f} USD, results in {out}. "
                   "Poll visibility_status.", info)
+
+    def _results_path(self, p):
+        """Where a job may write: a .jsonl inside the server's folder, new or already a mentionscope results file."""
+        full = self._path(p, "out")
+        if not full.lower().endswith(".jsonl"):
+            raise ToolError("out must end in .jsonl")
+        if os.path.isdir(full):
+            raise ToolError("out is a folder; give a file name ending in .jsonl")
+        if os.path.exists(full) and os.path.getsize(full) > 0:
+            try:
+                with open(full, encoding="utf-8") as f:
+                    first = json.loads(f.readline())
+            except (ValueError, OSError):
+                first = None
+            if not (isinstance(first, dict) and "model" in first and "question" in first):
+                raise ToolError("out already exists and is not a mentionscope results file, so it will not be "
+                                "appended to. Choose a new .jsonl name.")
+        return full
 
     def _job(self, job_id):
         job = self.jobs.get(job_id)
@@ -484,13 +536,15 @@ class Server:
         path = a.get("results") or (job or {}).get("out")
         if not path:
             raise ToolError("give job_id or results (a results file)")
+        path = self._path(path, "results", True)
         brand = self._brand_for(a, job)
         s = V.summarize(V.load_results(path, True), brand)
         return ok(V.report_md(s, brand), json.loads(json.dumps(s, default=str)))
 
     def tool_compare(self, a):
         brand = self._brand_for(a)
-        bef, aft = V.load_results(a["before"], True), V.load_results(a["after"], True)
+        bef = V.load_results(self._path(a["before"], "before", True), True)
+        aft = V.load_results(self._path(a["after"], "after", True), True)
         return ok(V.compare_md(bef, aft, brand), json.loads(json.dumps(V.compare_data(bef, aft, brand), default=str)))
 
 

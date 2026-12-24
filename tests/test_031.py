@@ -407,8 +407,9 @@ class CliBits(unittest.TestCase):
     def test_example_is_packaged(self):
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
             toml = f.read()
-        self.assertIn("mentionscope.data", toml)
-        self.assertIn("facts.example.json", toml)
+        self.assertIn("hatchling.build", toml)
+        self.assertIn('packages = ["mentionscope"]', toml)   # the wheel takes the whole package, data folder included
+        self.assertTrue(os.path.exists(os.path.join(ROOT, "mentionscope", "data", "facts.example.json")))
         self.assertTrue(os.path.exists(os.path.join(ROOT, "mentionscope", "data", "__init__.py")))
 
     def test_pages_rejects_a_non_html_url(self):

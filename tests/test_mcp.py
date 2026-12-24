@@ -150,7 +150,7 @@ class Tools(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.chat = Chat()
-        self.srv = mcp.Server(chat_fn=self.chat, catalog_fn=lambda: {"a/b": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}}},
+        self.srv = mcp.Server(root=self.dir, chat_fn=self.chat, catalog_fn=lambda: {"a/b": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}}},
                               scan_fn=fake_scan, audit_fn=fake_audit, log=lambda m: None)
 
     def wait(self, job_id, timeout=10):
@@ -304,7 +304,7 @@ class Tools(unittest.TestCase):
     def test_failed_job_reports_failure(self):
         def boom(key, model, messages, web=False, max_tokens=300):
             raise SystemExit("local says credit ran out")
-        srv = mcp.Server(chat_fn=boom, log=lambda m: None)
+        srv = mcp.Server(root=self.dir, chat_fn=boom, log=lambda m: None)
         r = call(srv, "visibility_start", self.start_args())
         end = time.time() + 5
         while time.time() < end and srv.jobs[r["structuredContent"]["job_id"]]["thread"].is_alive():
@@ -333,6 +333,114 @@ class Tools(unittest.TestCase):
         self.assertTrue(r["isError"])
         self.assertNotIn("Traceback", text(r))
         self.assertNotIn("zero", text(r))
+
+
+class PathsStayInsideTheFolder(unittest.TestCase):
+    def setUp(self):
+        self.dir = os.path.realpath(tempfile.mkdtemp())
+        self.outside = os.path.realpath(tempfile.mkdtemp())
+        self.chat = Chat()
+        self.srv = mcp.Server(root=self.dir, chat_fn=self.chat, log=lambda m: None)
+        self.facts = {"name": "Acme", "url": "https://acme.test"}
+
+    def start(self, **kw):
+        a = {"questions": ["q1?"], "brand": "Acme", "models": "local:m", "budget_usd": 1.0, "confirm_spend": True}
+        a.update(kw)
+        return call(self.srv, "visibility_start", a)
+
+    def test_fix_out_dir_traversal_and_absolute_paths_are_refused(self):
+        for bad in ("../escape", "a/../../escape", os.path.join(self.outside, "x"), self.outside, "..\\escape"):
+            with self.subTest(bad):
+                r = call(self.srv, "fix", {"facts": self.facts, "out_dir": bad})
+                self.assertTrue(r["isError"])
+                self.assertIn("working folder" if ".." not in bad else "..", text(r))
+                self.assertNotIn("Traceback", text(r))
+        self.assertEqual(os.listdir(self.outside), [])
+        self.assertEqual(os.listdir(self.dir), [])
+
+    def test_fix_inside_the_folder_works_relative_and_absolute(self):
+        r = call(self.srv, "fix", {"facts": self.facts, "out_dir": "sub/fixes"})
+        self.assertFalse(r["isError"], text(r))
+        self.assertTrue(os.path.isfile(os.path.join(self.dir, "sub", "fixes", "llms.txt")))
+        r = call(self.srv, "fix", {"facts": self.facts, "out_dir": os.path.join(self.dir, "abs"), "overwrite": True})
+        self.assertFalse(r["isError"], text(r))
+
+    def test_facts_path_and_questions_file_must_be_inside_too(self):
+        secret = os.path.join(self.outside, "secret.txt")
+        with open(secret, "w", encoding="utf-8") as f:
+            f.write("do not read me\n")
+        self.assertTrue(call(self.srv, "fix", {"facts_path": secret, "out_dir": "o"})["isError"])
+        r = call(self.srv, "estimate", {"questions": secret, "models": "local:q"})
+        self.assertTrue(r["isError"])
+        self.assertNotIn("do not read me", text(r))
+        for tool, args in (("visibility_report", {"results": secret, "brand": "A"}),
+                           ("compare", {"before": secret, "after": secret, "brand": "A"})):
+            r = call(self.srv, tool, args)
+            self.assertTrue(r["isError"], tool)
+
+    def test_out_must_be_a_jsonl_inside_the_folder(self):
+        for bad in ("../x.jsonl", os.path.join(self.outside, "x.jsonl"), "notes.txt", "x.json", "sub"):
+            with self.subTest(bad):
+                os.makedirs(os.path.join(self.dir, "sub"), exist_ok=True)
+                r = self.start(out=bad)
+                self.assertTrue(r["isError"], bad)
+        self.assertEqual(self.srv.jobs, {})
+        self.assertEqual(self.chat.calls, 0)
+        self.assertEqual(os.listdir(self.outside), [])
+
+    def test_out_will_not_append_to_a_file_that_is_not_a_results_file(self):
+        for name, content in (("notes.jsonl", "just my notes\n"), ("json.jsonl", '{"a": 1}\n'), ("list.jsonl", "[1]\n")):
+            path = os.path.join(self.dir, name)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(content)
+            r = self.start(out=name)
+            self.assertTrue(r["isError"], name)
+            self.assertIn("not a mentionscope results file", text(r))
+            with open(path, encoding="utf-8") as f:
+                self.assertEqual(f.read(), content)
+        self.assertEqual(self.chat.calls, 0)
+
+    def test_out_appends_to_a_real_results_file_and_to_a_new_or_empty_one(self):
+        rec = {"model": "local:m", "mode": "list", "question": "old?", "brand": "Acme", "run": 0, "cost": 0.0,
+               "answer": "x", "names": [], "sources": []}
+        old = os.path.join(self.dir, "old.jsonl")
+        with open(old, "w", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+        empty = os.path.join(self.dir, "empty.jsonl")
+        open(empty, "w").close()
+        for name in ("old.jsonl", "empty.jsonl", "new.jsonl", "deep/er/new2.jsonl"):
+            r = self.start(out=name)
+            self.assertFalse(r["isError"], f"{name}: {text(r)}")
+            job = self.srv.jobs[r["structuredContent"]["job_id"]]
+            job["thread"].join(10)
+        with open(old, encoding="utf-8") as f:
+            self.assertEqual(len(f.read().splitlines()), 2)   # the old record kept, one new answer appended
+
+    def test_symlink_out_of_the_folder_is_refused(self):
+        link = os.path.join(self.dir, "link")
+        try:
+            os.symlink(self.outside, link, target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are not available here")
+        r = call(self.srv, "fix", {"facts": self.facts, "out_dir": "link/x"})
+        self.assertTrue(r["isError"])
+        self.assertEqual(os.listdir(self.outside), [])
+
+    def test_missing_file_message_is_plain(self):
+        r = call(self.srv, "compare", {"before": "nope1.jsonl", "after": "nope2.jsonl", "brand": "A"})
+        self.assertTrue(r["isError"])
+        self.assertNotIn("Errno", text(r))
+        self.assertNotIn("\\\\", text(r))
+
+
+class JsonRpcIds(unittest.TestCase):
+    def test_bad_ids_are_invalid_requests(self):
+        srv = mcp.Server(log=lambda m: None)
+        for bad in (True, None, 1.5, [1], {}):
+            r = srv.handle({"jsonrpc": "2.0", "id": bad, "method": "ping"})
+            self.assertEqual(r["error"]["code"], -32600, bad)
+            self.assertIsNone(r["id"])
+        self.assertEqual(srv.handle({"jsonrpc": "2.0", "id": 0, "method": "ping"})["result"], {})
 
 
 class Loop(unittest.TestCase):

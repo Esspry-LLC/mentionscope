@@ -196,8 +196,52 @@ class Adapters(unittest.TestCase):
             return oa_reply()
         (text, _, _), net = run_chat("openai:gpt-x", handler)
         self.assertNotIn("temperature", net.calls[1][2])
-        self.assertEqual(net.calls[1][2]["max_tokens"], 1200)
-        self.assertNotIn("max_completion_tokens", net.calls[1][2])
+        # OpenAI reasoning models reject max_tokens: the retry keeps max_completion_tokens
+        self.assertEqual(net.calls[1][2]["max_completion_tokens"], 1200)
+        self.assertNotIn("max_tokens", net.calls[1][2])
+        self.assertEqual(len(net.calls), 2)
+
+    def test_400_retry_keeps_each_vendors_own_token_parameter(self):
+        for prov, param in (("mistral", "max_tokens"), ("openai", "max_completion_tokens")):
+            n = {"i": 0}
+
+            def handler(u, h, b):
+                n["i"] += 1
+                if n["i"] == 1:
+                    raise http_error(u, 400, b"temperature is not supported")
+                return oa_reply()
+            _, net = run_chat(f"{prov}:m", handler)
+            self.assertEqual(set(k for k in net.calls[1][2] if "tokens" in k), {param}, prov)
+
+    def test_a_second_400_is_final(self):
+        def handler(u, h, b):
+            raise http_error(u, 400, b"bad request")
+        with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)):
+            r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
+        self.assertEqual(r["error"], "HTTP 400")
+
+    def test_anthropic_retries_once_without_temperature(self):
+        n = {"i": 0}
+
+        def handler(u, h, b):
+            n["i"] += 1
+            if n["i"] == 1:
+                raise http_error(u, 400, b'{"error":{"message":"`temperature` is deprecated for this model"}}')
+            return an_reply()
+        (text, _, cost), net = run_chat("anthropic:claude-x", handler)
+        self.assertEqual(len(net.calls), 2)
+        self.assertIn("temperature", net.calls[0][2])
+        self.assertNotIn("temperature", net.calls[1][2])
+        self.assertEqual(text, ANSWER)
+
+    def test_anthropic_400_for_another_reason_is_final(self):
+        def handler(u, h, b):
+            raise http_error(u, 400, b'{"error":{"message":"max_tokens too large"}}')
+        net = FakeNet(handler)
+        with mock.patch.object(P.urllib.request, "urlopen", net):
+            r = v.ask(ctx_for("anthropic:c"), "anthropic:c", "q?", BRAND)
+        self.assertEqual(r["error"], "HTTP 400")
+        self.assertEqual(len(net.calls), 1)
 
     def test_key_never_in_url_or_error_text(self):
         def boom(u, h, b):
@@ -445,6 +489,127 @@ class Cli(unittest.TestCase):
         self.assertEqual(len(done), len(set(done)))
         self.assertEqual(sum(1 for r in recs if r["model"] == "a/b"), 2)   # one old, one new question
         self.assertEqual(sum(1 for r in recs if r["model"] == "openai:gpt-x"), 2)
+
+
+class LocalDown(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.q = os.path.join(self.dir, "q.txt")
+        with open(self.q, "w", encoding="utf-8") as f:
+            f.write("best plumber?\nwho fixes pipes?\n")
+        self.out = os.path.join(self.dir, "r.jsonl")
+
+    @staticmethod
+    def refuse(*a, **k):
+        raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
+
+    def test_chat_names_the_url_and_does_not_retry(self):
+        calls = []
+
+        def boom(req, timeout=None):
+            calls.append(1)
+            raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
+        with mock.patch.object(P.urllib.request, "urlopen", boom), mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop(P.LOCAL_ENV, None)
+            r = v.ask(P.Ctx(), "local:llama3.2:3b", "q?", BRAND)
+        self.assertEqual(r["error"], "unreachable")
+        self.assertIn("http://localhost:11434/v1", r["error_detail"])
+        self.assertIn("Ollama", r["error_detail"])
+        self.assertEqual(len(calls), 1)
+
+    def test_cli_exits_2_with_the_cause_when_nothing_is_reachable(self):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(P.urllib.request, "urlopen", self.refuse), \
+                mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out,
+                             "--models", "local:x"])
+        self.assertEqual(code, 2)
+        self.assertIn("could not reach the local model server at http://localhost:11434/v1", err.getvalue())
+        self.assertIn("connection refused", err.getvalue())
+        self.assertNotIn("No usable answers", out.getvalue())
+        self.assertNotIn("Traceback", err.getvalue())
+
+    def test_other_providers_go_on_when_local_is_down(self):
+        def handler(u, h, b):
+            if "localhost" in u:
+                raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
+            return oa_reply()
+        net = FakeNet(handler)
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(P.urllib.request, "urlopen", net), \
+                mock.patch.object(P, "env_value", lambda n: "k" if n == "MISTRAL_API_KEY" else None), \
+                mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}), \
+                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = cli.main(["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out, "--models",
+                             "local:x,mistral:m", "--price", "mistral:m=1,1", "--budget", "5"])
+        self.assertEqual(code, 0, err.getvalue())
+        self.assertIn("could not reach the local model server", out.getvalue())
+        self.assertLessEqual(sum(1 for c in net.calls if "localhost" in c[0]), 2)   # in-flight tries, then skipped
+        self.assertTrue(any(r["model"] == "mistral:m" and "error" not in r for r in v.load_results(self.out)))
+
+
+class ExtractionStaysWithNamedProviders(unittest.TestCase):
+    def test_extract_model_rules(self):
+        direct = P.Ctx({"perplexity": "k"}, {})
+        self.assertEqual(v.extract_model(direct, "perplexity:sonar"), "perplexity:sonar")
+        self.assertEqual(v.extract_model(direct, "openai/gpt-x"), v.EXTRACT_MODEL)
+        self.assertEqual(v.extract_model(None, "m1"), v.EXTRACT_MODEL)
+        chosen = P.Ctx({"perplexity": "k", "openrouter": "k2"}, {}, "deepseek/d")
+        self.assertEqual(v.extract_model(chosen, "perplexity:sonar"), "deepseek/d")
+
+    def test_live_perplexity_does_not_read_the_openrouter_key(self):
+        read = []
+
+        def env(n):
+            read.append(n)
+            return "k"
+        with mock.patch.object(P, "env_value", env):
+            models, catalog, prices, ctx = v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"],
+                                                     False, lambda: {})
+        self.assertNotIn("OPENROUTER_API_KEY", read)
+        self.assertEqual(set(ctx.keys), {"perplexity"})
+        self.assertIsNone(ctx.extract)
+
+    def test_opt_in_flag_reads_that_key_and_prices_a_direct_extractor(self):
+        with mock.patch.object(P, "env_value", lambda n: "k" if n in ("PERPLEXITY_API_KEY", "OPENROUTER_API_KEY") else None):
+            models, catalog, prices, ctx = v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"], False,
+                                                     lambda: {}, "openrouter:deepseek/d")
+        self.assertEqual(set(ctx.keys), {"perplexity", "openrouter"})
+        self.assertEqual(ctx.extract, "deepseek/d")
+        with mock.patch.object(P, "env_value", lambda n: "k" if n == "PERPLEXITY_API_KEY" else None), \
+                self.assertRaises(ValueError) as cm:
+            v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"], False, lambda: {}, "openrouter:x/y")
+        self.assertIn("OPENROUTER_API_KEY", str(cm.exception))
+        with mock.patch.object(P, "env_value", lambda n: "k"), self.assertRaises(ValueError) as cm:
+            v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"], False, lambda: {}, "openai:gpt-nope")
+        self.assertIn("no price known", str(cm.exception))
+
+    def test_live_ask_sends_answer_text_only_to_perplexity(self):
+        seen = []
+
+        def handler(u, h, b):
+            seen.append(u)
+            return oa_reply("Acme is great", citations=["https://acme.com/x"])
+        with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)):
+            ctx = P.Ctx({"perplexity": "k"}, {"perplexity:sonar": P.Price(1e-6, 1e-6)})
+            r = v.ask(ctx, "perplexity:sonar", "best plumber?", BRAND, "live")
+        self.assertEqual(set(seen), {"https://api.perplexity.ai/chat/completions"})
+        self.assertEqual(r["rank"], 1)
+
+
+class SkippedForBudget(unittest.TestCase):
+    def test_a_model_too_dear_for_the_budget_is_named(self):
+        cat = {"cheap": {"pricing": {"request": "0.001"}}, "dear": {"pricing": {"request": "0.9"}}}
+        logs = []
+        out = os.path.join(tempfile.mkdtemp(), "r.jsonl")
+        chat = lambda key, model, messages, web=False, max_tokens=300: ('{"recommendations": []}', [], 0.001)
+        v.run(["q1", "q2"], ["cheap", "dear"], BRAND, out, "list", budget=0.5, workers=2, chat_fn=chat,
+              log=logs.append, catalog=cat)
+        text = "\n".join(logs)
+        self.assertIn("warning: dear was not run", text)
+        self.assertIn("Raise --budget", text)
+        self.assertNotIn("warning: cheap", text)
 
 
 if __name__ == "__main__":

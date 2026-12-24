@@ -1,6 +1,6 @@
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "mentionscope"
@@ -30,8 +30,9 @@ Changelog = "https://github.com/Esspry-LLC/mentionscope/blob/main/CHANGELOG.md"
 [project.scripts]
 mentionscope = "mentionscope.cli:main"
 
-[tool.setuptools]
-packages = ["mentionscope", "mentionscope.data"]
+[tool.hatch.build.targets.wheel]
+packages = ["mentionscope"]   # includes mentionscope/data/facts.example.json
 
-[tool.setuptools.package-data]
-"mentionscope.data" = ["facts.example.json"]
+[tool.hatch.build.targets.sdist]
+include = ["/mentionscope", "/tests", "/skills", "/examples", "/README.md", "/LICENSE", "/CHANGELOG.md",
+           "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/pyproject.toml"]
