@@ -35,10 +35,7 @@ from .scanner import AI_BOTS  # the same crawlers `scan` checks, so a fix and a 
 def example_facts() -> str:
     """The shipped example facts file, as text (works from an installed package too)."""
     from importlib import resources
-    try:
-        return resources.files("mentionscope").joinpath("data/facts.example.json").read_text(encoding="utf-8")
-    except AttributeError:  # Python 3.9 has no resources.files
-        return resources.read_text("mentionscope.data", "facts.example.json", encoding="utf-8")
+    return resources.files("mentionscope").joinpath("data/facts.example.json").read_text(encoding="utf-8")
 
 
 def _line(x) -> str:

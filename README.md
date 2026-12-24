@@ -4,7 +4,7 @@
 
 **mentionscope is an open-source GEO tool and AI visibility tracker.** It measures whether ChatGPT, Claude, Gemini and Perplexity recommend your brand when buyers ask them, shows who they name instead, fixes what is in your control (crawler access, llms.txt, JSON-LD, page content) and measures again. Every rate comes with a 95% confidence interval, every before/after with a significance test, and every paid run with a budget cap.
 
-It is a zero-dependency Python CLI (3.10+) a GEO skill, and an MCP server for Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf and Cline. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](#providers)). Scanning, page audits, question sets, fix files and cost estimates need no key.
+It is a zero-dependency Python CLI (3.10+), a GEO skill, and an MCP server for Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf and Cline. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](#providers)). Scanning, page audits, question sets, fix files and cost estimates need no key.
 
 ```
 pip install git+https://github.com/Esspry-LLC/mentionscope
@@ -25,7 +25,7 @@ The MCP server runs on your machine over stdio, reads API keys only from environ
 | Claude Desktop | n/a | add to `claude_desktop_config.json` (snippet below), restart |
 | Codex | `codex plugin marketplace add Esspry-LLC/mentionscope` | `codex mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp`, then raise `tool_timeout_sec` (below) |
 | Gemini CLI | included in the extension | `gemini extensions install https://github.com/Esspry-LLC/mentionscope` (installs skill context and server) |
-| Cursor | `npx skills add Esspry-LLC/mentionscope` | [Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=mentionscope&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0Vzc3ByeS1MTEMvbWVudGlvbnNjb3BlIiwibWVudGlvbnNjb3BlIiwibWNwIl19) or paste the JSON below into `~/.cursor/mcp.json` |
+| Cursor | `npx skills add Esspry-LLC/mentionscope` | paste the link below into your browser address bar or the JSON below into `~/.cursor/mcp.json` |
 | VS Code Copilot | `npx skills add Esspry-LLC/mentionscope` | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mentionscope%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252FEsspry-LLC%252Fmentionscope%2522%252C%2522mentionscope%2522%252C%2522mcp%2522%255D%257D), or `code --add-mcp '{"name":"mentionscope","type":"stdio","command":"uvx","args":["--from","git+https://github.com/Esspry-LLC/mentionscope","mentionscope","mcp"]}'` |
 | Windsurf | `npx skills add Esspry-LLC/mentionscope` | add the JSON below to `~/.codeium/windsurf/mcp_config.json` and refresh |
 | Cline | `npx skills add Esspry-LLC/mentionscope` | add the JSON below under Cline's MCP servers settings |
@@ -44,6 +44,12 @@ The server entry for every JSON-configured client (Claude Desktop, Cursor, Winds
 }
 ```
 
+Cursor one-click link (not clickable on GitHub; copy it into a browser or Cursor):
+
+```
+cursor://anysphere.cursor-deeplink/mcp/install?name=mentionscope&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0Vzc3ByeS1MTEMvbWVudGlvbnNjb3BlIiwibWVudGlvbnNjb3BlIiwibWNwIl19
+```
+
 Claude Desktop reads it from `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS. Add keys for measuring with an `"env": {"OPENROUTER_API_KEY": "..."}` block, or better, set them in your system environment. For VS Code, the same server in `.vscode/mcp.json` uses a top-level `servers` key and `"type": "stdio"`.
 
 **Codex** waits 60 seconds per tool call by default and `pages` on a big site can take longer, so raise it in `~/.codex/config.toml`:
@@ -57,6 +63,8 @@ tool_timeout_sec = 300
 ```
 
 `visibility_start` returns a job id at once and runs in the background, so a long measurement never hits a timeout; poll `visibility_status`, then call `visibility_report`.
+
+The MCP tools only read and write inside the folder the server was started in (or `MENTIONSCOPE_MCP_ROOT`, which only you set): result files must end in `.jsonl`, and an existing file is appended to only if it is already a mentionscope results file. The first start through `uvx` builds the package, which can take a few seconds; check `/mcp` (Claude Code) if the tools are not there yet.
 
 Then ask it something like "Does ChatGPT recommend acme-plumbing.com for emergency plumbers in Boston? Estimate the cost first."
 
@@ -175,7 +183,7 @@ mentionscope visibility --brand "Acme Plumbing" --questions q.txt --models opena
 mentionscope visibility --brand "Acme Plumbing" --questions q.txt --models groq:llama-x --price groq:llama-x=0.05,0.08
 ```
 
-Direct providers work in `list` mode. Live mode (web search) works with OpenRouter models and `perplexity:`; any other direct model in live mode stops with a plain message. For a live run without an OpenRouter key, a perplexity model also extracts the names from its own answer.
+Direct providers work in `list` mode. Live mode (web search) works with OpenRouter models and `perplexity:`; any other direct model in live mode stops with a plain message. In live mode a direct model also extracts the names from its own answer, so answer text goes only to the providers you named. To use another model for that step, pass `--extract-model` (for example `--extract-model openrouter:deepseek/deepseek-v4.1-flash-1214`); answer text then goes to that provider and its key is read. If a model is too expensive for what is left of `--budget`, the run says so by name instead of skipping it silently. A local server that is not running is reported with its URL (`MENTIONSCOPE_LOCAL_URL`), and the run exits with code 2 if nothing could be reached.
 
 Cost and `--budget` work the same way: cost is the token usage the API returns times the price per token. Prices come from OpenRouter's public price list (`openai:gpt-x` is looked up as `openai/gpt-x`, no key needed), and `--price MODEL=IN,OUT` (USD per 1 million input and output tokens, repeatable) overrides it or fills a gap. A direct model with no known price is refused, with exit code 2, rather than run without a cap; `--estimate` shows it as "no price known". Local models are free and need no price.
 

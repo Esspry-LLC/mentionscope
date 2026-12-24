@@ -9,7 +9,7 @@ compatibility: Requires Python 3.10+ and network access to the sites being check
 
 This skill turns a coding agent into a careful GEO analyst. The work is a loop: find what blocks AI engines, measure who they recommend today, fix what the site controls, then measure again with the same questions and show whether the change is real.
 
-> The same tools exist as MCP tools when the mentionscope MCP server is installed (`mentionscope mcp`): `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report`, `compare`. Prefer them over shell commands when they are available. `visibility_start` spends money: it needs `confirm_spend=true` and `budget_usd`, and only after the user has seen the `estimate` and said yes. It returns a job id; poll `visibility_status`, then read `visibility_report`.
+> The same tools exist as MCP tools when the mentionscope MCP server is installed (`mentionscope mcp`): `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report`, `compare`. Prefer them over shell commands when they are available. The tools only touch files inside the working folder (results files end in `.jsonl`). `visibility_start` spends money: it needs `confirm_spend=true` and `budget_usd`, and only after the user has seen the `estimate` and said yes. It returns a job id; poll `visibility_status`, then read `visibility_report`.
 
 ## Rules
 
@@ -76,7 +76,8 @@ mentionscope visibility --brand "Acme Plumbing" --alias "Acme" --domain acmeplum
 - `--models live` asks web-search models (it switches to live mode). It costs more, but it is closer to what a user sees, and it records which sites the engines read and cite.
 - Rerunning the same command resumes and never pays twice for an answer it already has.
 - Direct models: a bare id or `openrouter:<id>` goes to OpenRouter; `openai:`, `anthropic:`, `gemini:`, `perplexity:`, `xai:`, `deepseek:`, `groq:`, `mistral:` go to that vendor with its own key, `local:` to a local server. Cost is the returned token usage times the price per token, taken from OpenRouter's public price list; if a direct model has no price there the run is refused until you pass `--price MODEL=IN,OUT` (USD per 1M input and output tokens). `--estimate` covers them too.
-- Live mode (web search) works with OpenRouter ids and `perplexity:`. Other direct models are list mode only; say so if the user asks for live with them.
+- Live mode (web search) works with OpenRouter ids and `perplexity:`. Other direct models are list mode only; say so if the user asks for live with them. A direct provider extracts names with its own model, so answer text stays with the providers the user named; `--extract-model` (MCP: `extract_model`) is an opt-in to send it elsewhere.
+- A model that is too dear for the budget is named in the run log. Tell the user, and do not raise `--budget` without their yes.
 - API answers can differ from what a logged-in user sees in the ChatGPT app; say so in the report.
 
 Read the report in this order:

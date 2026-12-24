@@ -15,9 +15,16 @@ OpenRouter is no longer required for `visibility`.
 - 401/403 stop only that provider and the rest go on; 402 or an insufficient-quota answer (also sent as 429 or 400 by some vendors) stops the run and keeps what was paid for.
 
 - **MCP server.** `mentionscope mcp` is a stdio MCP server with no dependencies, speaking protocol 2025-11-25 (initialize) and 2026-07-28 (stateless, `_meta`, `server/discover`). Tools: `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report`, `compare`, each with a JSON Schema and read-only, open-world and destructive hints. `visibility_start` needs `confirm_spend=true` and `budget_usd`, runs in the background and returns a job id so no client timeout is hit; `fix` refuses to overwrite files unless `overwrite=true`. Keys come from the environment only.
-- **Packages for every major agent.** The Claude Code plugin now bundles the MCP server; a Codex plugin manifest (`plugin.json`, `.agents/plugins/marketplace.json`); a Gemini CLI extension (`gemini-extension.json`, `GEMINI.md`); install snippets and deeplinks for Claude Desktop, Cursor, VS Code, Windsurf and Cline in the README; `server.json` and a manual GitHub Actions workflow for the official MCP Registry (publishing also needs the package on PyPI). README, SKILL.md and SECURITY.md describe it.
+- **Packages for every major agent.** The Claude Code plugin now bundles the MCP server; a Codex plugin manifest (`plugin.json`, `.agents/plugins/marketplace.json`) that installs the skill (add the tools with `codex mcp add`, see the README); a Gemini CLI extension (`gemini-extension.json`, `GEMINI.md`); install snippets and deeplinks for Claude Desktop, Cursor, VS Code, Windsurf and Cline in the README; `server.json` and a manual GitHub Actions workflow for the official MCP Registry (publishing also needs the package on PyPI). README, SKILL.md and SECURITY.md describe it.
+
+- `--extract-model MODEL` (MCP: `extract_model`) for live mode. Without it a direct provider extracts names with its own model, so answer text and keys stay with the providers you named.
+- MCP file access is limited to the server's working folder (or `MENTIONSCOPE_MCP_ROOT`): no `..`, no paths outside it; results files must end in `.jsonl`, and an existing file is appended to only if it is already a mentionscope results file.
+- A model that is too expensive for the remaining budget is named in a warning instead of being skipped silently. A local server that is down is reported with its URL, and the run exits 2 if nothing was reachable.
 
 ### Changed
+- Build backend is hatchling (runtime stays dependency-free). `uvx --from <folder>` no longer writes `build/` or `*.egg-info` into the folder; the wheel and sdist still carry `mentionscope/data/facts.example.json`.
+- On a 400, OpenAI models keep `max_completion_tokens` and the retry drops only `temperature`; Anthropic models that refuse `temperature` get one retry without it. JSON-RPC requests with a null or boolean id are rejected as invalid.
+- The price-list download uses a 20-second timeout, so a stalled network no longer holds up `estimate` for two minutes.
 - Python 3.10 or newer (3.9 reached end of life). CI runs 3.10 to 3.14 on Linux and 3.12 and 3.14 on Windows.
 - A missing key, an unknown model prefix or a bad `--price` now exits with code 2 (was 1 for the missing key).
 
