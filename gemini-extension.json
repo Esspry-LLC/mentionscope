@@ -1,0 +1,17 @@
+{
+  "name": "mentionscope",
+  "version": "0.4.0",
+  "description": "GEO and AI search visibility: scan sites for AI-crawler readiness, audit page citability, measure whether AI models recommend a brand with confidence intervals and a budget cap, and generate llms.txt and JSON-LD.",
+  "mcpServers": {
+    "mentionscope": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "${extensionPath}",
+        "mentionscope",
+        "mcp"
+      ]
+    }
+  },
+  "contextFileName": "GEMINI.md"
+}

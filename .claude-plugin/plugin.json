@@ -19,5 +19,16 @@
     "llms-txt",
     "seo",
     "schema-org"
-  ]
+  ],
+  "mcpServers": {
+    "mentionscope": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "${CLAUDE_PLUGIN_ROOT}",
+        "mentionscope",
+        "mcp"
+      ]
+    }
+  }
 }

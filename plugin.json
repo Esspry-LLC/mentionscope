@@ -1,0 +1,23 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "mentionscope",
+  "version": "0.4.0",
+  "description": "GEO and AI search visibility skill: measure whether ChatGPT, Claude, Gemini and Perplexity recommend a brand (confidence intervals, budget cap), audit pages and crawlers, generate llms.txt and JSON-LD, and show before/after with significance.",
+  "author": {
+    "name": "ESSPRY LLC",
+    "email": "info@esspryllc.com",
+    "url": "https://esspryllc.com"
+  },
+  "homepage": "https://github.com/Esspry-LLC/mentionscope",
+  "repository": "https://github.com/Esspry-LLC/mentionscope",
+  "license": "MIT",
+  "keywords": [
+    "geo",
+    "generative-engine-optimization",
+    "ai-visibility",
+    "ai-search",
+    "llms-txt",
+    "seo",
+    "schema-org"
+  ]
+}

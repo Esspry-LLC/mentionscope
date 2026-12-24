@@ -1,0 +1,20 @@
+{
+  "name": "esspry",
+  "interface": {
+    "displayName": "ESSPRY open-source GEO tools"
+  },
+  "plugins": [
+    {
+      "name": "mentionscope",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

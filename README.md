@@ -4,23 +4,59 @@
 
 **mentionscope is an open-source GEO tool and AI visibility tracker.** It measures whether ChatGPT, Claude, Gemini and Perplexity recommend your brand when buyers ask them, shows who they name instead, fixes what is in your control (crawler access, llms.txt, JSON-LD, page content) and measures again. Every rate comes with a 95% confidence interval, every before/after with a significance test, and every paid run with a budget cap.
 
-It is a zero-dependency Python CLI (3.10+) and a GEO skill for Claude Code, Codex, Gemini CLI and Cursor. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](#providers)). Scanning, page audits, question sets, fix files and cost estimates need no key.
+It is a zero-dependency Python CLI (3.10+) a GEO skill, and an MCP server for Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf and Cline. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](#providers)). Scanning, page audits, question sets, fix files and cost estimates need no key.
 
 ```
 pip install git+https://github.com/Esspry-LLC/mentionscope
 mentionscope                       # shows the five steps below
 ```
 
-## Use it as a GEO skill in your coding agent
+## Use with any agent
 
-The skill in [skills/mentionscope/SKILL.md](skills/mentionscope/SKILL.md) teaches the agent the whole loop and its rules: measure before claiming, keep branded questions out of the headline, estimate and ask before spending, never invent facts.
+mentionscope reaches your agent two ways. The **skill** ([skills/mentionscope/SKILL.md](skills/mentionscope/SKILL.md)) teaches it the whole loop and its rules: measure before claiming, keep branded questions out of the headline, estimate and ask before spending, never invent facts. The **MCP server** (`mentionscope mcp`) gives it the tools: `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report` and `compare`. Use both: skill for judgement, tools for doing.
 
-| Agent | Install |
-|---|---|
-| Claude Code | `/plugin marketplace add Esspry-LLC/mentionscope`, then `/plugin install mentionscope@esspry` |
-| Any agent that reads Agent Skills (Codex, Cursor, OpenCode and others) | `npx skills add Esspry-LLC/mentionscope` |
-| Gemini CLI | `gemini skills install https://github.com/Esspry-LLC/mentionscope --path skills/mentionscope` |
-| By hand | copy `skills/mentionscope/` into your agent's skills folder (for example `~/.claude/skills/` or `~/.agents/skills/`) |
+The MCP server runs on your machine over stdio, reads API keys only from environment variables, and `visibility_start` refuses to run without `confirm_spend=true` and a `budget_usd`; the agent is told to show you `estimate` first. Every server entry below uses [uv](https://docs.astral.sh/uv/) (`uvx`), which fetches Python 3.10+ if you lack it. Without uv, run `pip install git+https://github.com/Esspry-LLC/mentionscope` and use `mentionscope mcp` as the command instead.
+
+<!-- mcp-name: io.github.Esspry-LLC/mentionscope -->
+
+| Agent | Skill | MCP server (tools) |
+|---|---|---|
+| Claude Code | `/plugin marketplace add Esspry-LLC/mentionscope`, then `/plugin install mentionscope@esspry` (installs both) | included in the plugin; or only the server: `claude mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp` |
+| Claude Desktop | n/a | add to `claude_desktop_config.json` (snippet below), restart |
+| Codex | `codex plugin marketplace add Esspry-LLC/mentionscope` | `codex mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp`, then raise `tool_timeout_sec` (below) |
+| Gemini CLI | included in the extension | `gemini extensions install https://github.com/Esspry-LLC/mentionscope` (installs skill context and server) |
+| Cursor | `npx skills add Esspry-LLC/mentionscope` | [Add to Cursor](cursor://anysphere.cursor-deeplink/mcp/install?name=mentionscope&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyItLWZyb20iLCJnaXQraHR0cHM6Ly9naXRodWIuY29tL0Vzc3ByeS1MTEMvbWVudGlvbnNjb3BlIiwibWVudGlvbnNjb3BlIiwibWNwIl19) or paste the JSON below into `~/.cursor/mcp.json` |
+| VS Code Copilot | `npx skills add Esspry-LLC/mentionscope` | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mentionscope%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252FEsspry-LLC%252Fmentionscope%2522%252C%2522mentionscope%2522%252C%2522mcp%2522%255D%257D), or `code --add-mcp '{"name":"mentionscope","type":"stdio","command":"uvx","args":["--from","git+https://github.com/Esspry-LLC/mentionscope","mentionscope","mcp"]}'` |
+| Windsurf | `npx skills add Esspry-LLC/mentionscope` | add the JSON below to `~/.codeium/windsurf/mcp_config.json` and refresh |
+| Cline | `npx skills add Esspry-LLC/mentionscope` | add the JSON below under Cline's MCP servers settings |
+| Any other agent that reads Agent Skills | `npx skills add Esspry-LLC/mentionscope`, or copy `skills/mentionscope/` into its skills folder | any client that can start a stdio MCP server |
+
+The server entry for every JSON-configured client (Claude Desktop, Cursor, Windsurf, Cline) is the same:
+
+```json
+{
+  "mcpServers": {
+    "mentionscope": {
+      "command": "uvx",
+      "args": ["--from", "git+https://github.com/Esspry-LLC/mentionscope", "mentionscope", "mcp"]
+    }
+  }
+}
+```
+
+Claude Desktop reads it from `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS. Add keys for measuring with an `"env": {"OPENROUTER_API_KEY": "..."}` block, or better, set them in your system environment. For VS Code, the same server in `.vscode/mcp.json` uses a top-level `servers` key and `"type": "stdio"`.
+
+**Codex** waits 60 seconds per tool call by default and `pages` on a big site can take longer, so raise it in `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.mentionscope]
+command = "uvx"
+args = ["--from", "git+https://github.com/Esspry-LLC/mentionscope", "mentionscope", "mcp"]
+startup_timeout_sec = 30
+tool_timeout_sec = 300
+```
+
+`visibility_start` returns a job id at once and runs in the background, so a long measurement never hits a timeout; poll `visibility_status`, then call `visibility_report`.
 
 Then ask it something like "Does ChatGPT recommend acme-plumbing.com for emergency plumbers in Boston? Estimate the cost first."
 

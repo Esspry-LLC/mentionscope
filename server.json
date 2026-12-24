@@ -1,0 +1,62 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Esspry-LLC/mentionscope",
+  "title": "mentionscope",
+  "description": "GEO tools: AI-crawler scan, page audit, buyer questions, llms.txt/JSON-LD, AI visibility tracking.",
+  "version": "0.4.0",
+  "websiteUrl": "https://github.com/Esspry-LLC/mentionscope",
+  "repository": {
+    "url": "https://github.com/Esspry-LLC/mentionscope",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "mentionscope",
+      "version": "0.4.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "OPENROUTER_API_KEY",
+          "description": "OpenRouter key, only for visibility_start (spends money; the server asks for confirm_spend)",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "OPENAI_API_KEY",
+          "description": "Optional: measure with openai: models directly",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ANTHROPIC_API_KEY",
+          "description": "Optional: measure with anthropic: models directly",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "GEMINI_API_KEY",
+          "description": "Optional: measure with gemini: models directly",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "PERPLEXITY_API_KEY",
+          "description": "Optional: measure with perplexity: models directly",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
