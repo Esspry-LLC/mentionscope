@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mentionscope"
+version = "0.3.1"
+description = "Open-source GEO tool and AI visibility tracker: measure whether ChatGPT, Claude, Gemini and Perplexity recommend your brand, with confidence intervals and a budget cap."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+dependencies = []
+authors = [{ name = "ESSPRY LLC", email = "info@esspryllc.com" }]
+keywords = ["geo", "generative engine optimization", "aeo", "answer engine optimization", "ai visibility", "ai search", "seo", "llms.txt", "schema.org", "chatgpt", "perplexity", "claude code", "agent skills"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+]
+
+[project.urls]
+Homepage = "https://github.com/Esspry-LLC/mentionscope"
+Issues = "https://github.com/Esspry-LLC/mentionscope/issues"
+Changelog = "https://github.com/Esspry-LLC/mentionscope/blob/main/CHANGELOG.md"
+
+[project.scripts]
+mentionscope = "mentionscope.cli:main"
+
+[tool.setuptools]
+packages = ["mentionscope", "mentionscope.data"]
+
+[tool.setuptools.package-data]
+"mentionscope.data" = ["facts.example.json"]

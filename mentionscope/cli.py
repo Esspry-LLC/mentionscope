@@ -1,0 +1,131 @@
+import argparse
+import csv
+import json
+import sys
+from concurrent.futures import ThreadPoolExecutor
+
+from .scanner import MAX_BYTES, scan
+from .textio import positive_int, read_text, utf8_stdio
+
+COMMANDS = ("scan", "pages", "questions", "visibility", "fix")
+
+USAGE = """mentionscope: AI-search (GEO) toolkit
+
+  1. scan        mentionscope scan acme.com                    can AI crawlers read the site?
+     pages       mentionscope pages acme.com --limit 10        are the pages worth quoting? (answers, stats, sources)
+  2. questions   mentionscope questions --service plumber --place Boston --out q.txt
+  3. measure     mentionscope visibility --brand "Acme" --domain acme.com --questions q.txt --estimate
+                 mentionscope visibility --brand "Acme" --domain acme.com --questions q.txt --budget 3
+  4. fix         mentionscope fix facts.json --out geo-fixes   llms.txt, JSON-LD, robots.txt block
+                 mentionscope fix --example > facts.json       a filled-in facts file to start from
+  5. re-measure  mentionscope visibility ... --out after.jsonl
+                 mentionscope visibility --brand "Acme" --out after.jsonl --compare before.jsonl
+
+Run 'mentionscope <command> -h' for every option.
+"""
+
+
+TRUNC_NOTE = (f"Truncated: the homepage is larger than {MAX_BYTES // 1_000_000} MB, so only the first part was read. "
+              "The page-content checks (schema, title, headings, text) were not scored; crawler access was.")
+
+
+def _md(r):
+    lines = [f"# GEO readiness: {r.domain}", "",
+             f"Readiness **{r.readiness}/100** (gap score {r.score}). HTTP {r.http}.", ""]
+    if r.truncated:
+        lines += [TRUNC_NOTE, ""]
+    lines += [
+             "| Check | Result | Detail |", "|---|---|---|"]
+    for f in r.findings:
+        lines.append(f"| {f.id} | {'pass' if f.passed else f'FAIL (+{f.weight})'} | {f.detail} |")
+    return "\n".join(lines)
+
+
+def scan_main(argv):
+    ap = argparse.ArgumentParser(prog="mentionscope scan",
+        description="Check how ready a site is for AI search crawlers (ChatGPT, Perplexity, AI Overviews).")
+    ap.add_argument("target", nargs="+", help="domain(s), or with --file a text file of domains")
+    ap.add_argument("--file", action="store_true", help="treat the first argument as a file, one domain per line")
+    ap.add_argument("--format", choices=["table", "json", "csv", "md"], default="table")
+    ap.add_argument("--workers", type=positive_int, default=8)
+    a = ap.parse_args(argv)
+
+    if a.file:
+        domains = [x.strip() for x in read_text(a.target[0]).splitlines()
+                   if x.strip() and not x.lstrip().startswith("#")]
+        if not domains:
+            ap.error(f"no domains found in {a.target[0]}")
+    else:
+        domains = a.target
+    with ThreadPoolExecutor(max_workers=a.workers) as ex:
+        reps = list(ex.map(scan, domains))
+    reps.sort(key=lambda r: r.score, reverse=True)
+
+    if a.format == "json":
+        print(json.dumps([r.to_dict() for r in reps], indent=2))
+    elif a.format == "csv":
+        w = csv.writer(sys.stdout)
+        w.writerow(["domain", "readiness", "failed_checks", "truncated"])
+        for r in reps:
+            w.writerow([r.domain, r.readiness, "; ".join(f.id for f in r.findings if not f.passed),
+                        "true" if r.truncated else "false"])
+    elif a.format == "md":
+        print("\n\n".join(_md(r) for r in reps))
+    else:
+        for r in reps:
+            print(f"{r.readiness:>3}/100  {r.domain}")
+            if r.truncated:
+                print("         - truncated: " + TRUNC_NOTE.split(": ", 1)[1])
+            for f in r.findings:
+                if not f.passed:
+                    print(f"         - {f.id}: {f.detail}")
+    # 1 when no target could be read at all, so scripts can tell; 0 when at least one was read
+    tried = [r for r in reps if r.http != "invalid input"]
+    return 1 if tried and all(r.unreachable for r in tried) else 0
+
+
+def _dispatch(argv):
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(USAGE)
+        return 0
+    if argv[0] in ("-V", "--version"):
+        from . import __version__
+        print("mentionscope " + __version__)
+        return 0
+    cmd = argv[0]
+    if cmd == "visibility":
+        from .visibility import main as run_cmd
+    elif cmd == "fix":
+        from .fixgen import main as run_cmd
+    elif cmd == "pages":
+        from .pages import main as run_cmd
+    elif cmd == "questions":
+        from .questions import main as run_cmd
+    elif cmd == "scan":
+        run_cmd = scan_main
+    elif "." in cmd or "://" in cmd or cmd.startswith("-"):
+        return scan_main(argv)  # 'mentionscope example.com' still works
+    else:
+        print(f"mentionscope: unknown command '{cmd}'. Commands: {', '.join(COMMANDS)}. "
+              "To scan a site, give its domain (example.com).", file=sys.stderr)
+        return 2
+    return run_cmd(argv[1:])
+
+
+def main(argv=None):
+    utf8_stdio()
+    argv = list(sys.argv[1:] if argv is None else argv)
+    try:
+        return _dispatch(argv)
+    except FileNotFoundError as e:
+        print(f"mentionscope: file not found: {e.filename}" if e.filename else f"mentionscope: {e}", file=sys.stderr)
+    except (ValueError, OSError) as e:
+        print(f"mentionscope: {e}", file=sys.stderr)
+    except KeyboardInterrupt:
+        print("\nmentionscope: stopped. Results written so far are kept.", file=sys.stderr)
+        return 130
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

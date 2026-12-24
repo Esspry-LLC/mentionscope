@@ -1,0 +1,33 @@
+# Security policy
+
+## Supported versions
+
+Only the latest release gets security fixes.
+
+## Reporting a vulnerability
+
+Email **info@esspryllc.com** with the subject "mentionscope security". Please include steps to reproduce. Don't open a public issue for security problems.
+
+We aim to reply within 5 working days and to ship a fix or a clear plan within 30 days.
+
+## What mentionscope does with your data
+
+**Network requests, by command**
+
+- `scan` makes plain GET requests to the site you name: the homepage, `/llms.txt` and `/robots.txt`.
+- `pages` makes plain GET requests to the site you name: `/robots.txt`, its sitemap files (an index and up to 5 child sitemaps), the homepage and up to `--limit` (at most 50) of its pages, with 4 parallel fetches by default. Pages are read up to 5 MB each. Pages are only audited on the host you named; sitemap files that its robots.txt lists are fetched from wherever they point.
+- `questions` and `fix` make no network requests; they only read and write local files.
+- `visibility --estimate` downloads OpenRouter's public model price list (no key sent). `--models free` does the same.
+- `visibility` (measuring) sends your questions to OpenRouter and the model providers you choose, under their terms. Results are written only to the local file you name with `--out` (and `--json`).
+
+Fetched web pages are only parsed as text. mentionscope never runs scripts from them.
+
+**API key**
+
+- The OpenRouter key is read from the `OPENROUTER_API_KEY` environment variable. On Windows, if the variable is not set in the session, mentionscope also looks in the current user's environment in the registry (`HKCU\Environment`), where `setx` stores it. Nothing else is read.
+- The key is sent only to `openrouter.ai` as an Authorization header. It is never written to disk, never printed, and never put in a results file or a log line. Don't pass it on a command line.
+- No command needs a key except measuring with `visibility`.
+
+**Budget**
+
+- `--budget` is a spending cap in USD. Each call is reserved at its model's price ceiling (twice the price-list estimate, raised to the highest cost seen for that model), and the run stops before the next call could cross the budget; the only possible overshoot is a call that costs more than its model's ceiling, which includes the first call of a model when no price list is available. Run `--estimate` first. A model that never reports a cost is stopped after its first call, because no budget can cap it; if only some calls report no cost, they are assumed to cost their ceiling and the run says the budget may be undercounted.

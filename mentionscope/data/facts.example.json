@@ -1,0 +1,18 @@
+{
+  "name": "Acme Plumbing",
+  "url": "https://acmeplumbing.example",
+  "type": "Plumber",
+  "description": "24/7 plumbing repair and installation in Greater Boston since 1998.",
+  "phone": "+1-617-555-0100",
+  "address": {"street": "1 Main St", "city": "Boston", "region": "MA", "postal": "02108", "country": "US"},
+  "areas": ["Boston", "Cambridge", "Somerville"],
+  "founded": "1998",
+  "updated": "2026-12-24",
+  "same_as": ["https://www.linkedin.com/company/acme-plumbing-example"],
+  "services": [
+    {"name": "Emergency plumbing", "url": "https://acmeplumbing.example/emergency", "description": "Burst pipes, leaks and blocked drains, 24/7."},
+    {"name": "Water heater installation", "url": "https://acmeplumbing.example/water-heaters"}
+  ],
+  "pages": [{"title": "Pricing", "url": "https://acmeplumbing.example/pricing", "note": "flat call-out fee, no hidden charges"}],
+  "faqs": [{"q": "Do you work weekends?", "a": "Yes, 24/7 including public holidays."}]
+}
