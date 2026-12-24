@@ -227,7 +227,7 @@ The two disagree. That is the reason mentionscope measures before and after inst
 python -m unittest discover -s tests
 ```
 
-All checks and the measurement loop run offline in the tests against fake answers, so no key or network is needed. See [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
+All checks and the measurement loop run offline in the tests against fake answers, so no key or network is needed. See [PRIVACY.md](PRIVACY.md) for what leaves your machine, and [CONTRIBUTING.md](CONTRIBUTING.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Want it done for you?
 
