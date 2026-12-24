@@ -2,7 +2,7 @@
 name: mentionscope
 description: GEO (generative engine optimization) and AI search visibility, run the way a specialist runs it. Use when someone asks whether ChatGPT, Claude, Gemini, Perplexity or Google AI Overviews recommend or cite a brand, wants a GEO audit, AI visibility tracking, share of voice in AI answers, an llms.txt file, robots.txt rules for AI crawlers, JSON-LD for AI search, a content citability review, or a before/after report on GEO work. Drives the mentionscope CLI (scan, pages, questions, visibility, fix, compare), which measures with confidence intervals and a budget cap.
 license: MIT
-compatibility: Requires Python 3.9+ and network access to the sites being checked. OPENROUTER_API_KEY is needed only for measurement (visibility); scan, pages, questions, fix and --estimate need no key.
+compatibility: Requires Python 3.10+ and network access to the sites being checked. Measuring (visibility) needs one key: OPENROUTER_API_KEY, or a vendor key such as OPENAI_API_KEY, or a local model server (no key). scan, pages, questions, fix and --estimate need no key.
 ---
 
 # GEO with mentionscope
@@ -17,7 +17,7 @@ This skill turns a coding agent into a careful GEO analyst. The work is a loop: 
 4. **Call it an improvement only when the comparison says `real change (p<0.05)`.** Anything else is "within noise", however good it looks.
 5. **Spend nothing without a yes.** Always run `--estimate` first, show the user the cost, and pass `--budget` with the amount they agreed. The budget is a cap with one guarantee: each call is reserved at its model's price ceiling (twice the price-list estimate, raised to the highest cost seen for that model), and the run stops before the next call could cross the budget; the only possible overshoot is a call that costs more than its model's ceiling, which includes the first call of a model when no price list is available.
 6. **Never invent facts.** `fix` writes files from a facts file. Fill it only with facts the user confirmed or that a source on the page states.
-7. **Keys stay in the environment.** `visibility` reads `OPENROUTER_API_KEY` (on Windows it also finds a `setx` key in the user environment). Never print it, write it to a file or put it in a command line.
+7. **Keys stay in the environment.** `visibility` reads the key of each provider named in `--models` from its environment variable (`OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `PERPLEXITY_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`; on Windows it also finds a `setx` key in the user environment). Never print a key, write it to a file or put it in a command line.
 
 ## Setup
 
@@ -25,7 +25,7 @@ This skill turns a coding agent into a careful GEO analyst. The work is a loop: 
 mentionscope --version || pip install git+https://github.com/Esspry-LLC/mentionscope
 ```
 
-Install from the GitHub repository above. Do not install a PyPI package of the same name unless the repository's README says it is published there. Python 3.9 or newer, no dependencies. `scan`, `pages`, `questions`, `fix` and `--estimate` need no key. Measuring needs an [OpenRouter](https://openrouter.ai) key in `OPENROUTER_API_KEY`.
+Install from the GitHub repository above. Do not install a PyPI package of the same name unless the repository's README says it is published there. Python 3.10 or newer, no dependencies. `scan`, `pages`, `questions`, `fix` and `--estimate` need no key. Measuring needs one of: an [OpenRouter](https://openrouter.ai) key in `OPENROUTER_API_KEY` (the default; one key reaches every vendor), your own vendor keys (`--models openai:<model>,anthropic:<model>,gemini:...,perplexity:...,xai:...,deepseek:...,groq:...,mistral:...`), or a local OpenAI-compatible server such as Ollama (`--models local:<model>`, URL in `MENTIONSCOPE_LOCAL_URL`, default `http://localhost:11434/v1`, free, no key). Ask the user which they have; do not create accounts or keys for them.
 
 ## The loop
 
@@ -73,6 +73,9 @@ mentionscope visibility --brand "Acme Plumbing" --alias "Acme" --domain acmeplum
 - Default `list` mode asks seven models from different vendors what they would recommend. It is cheap and good for trends.
 - `--models live` asks web-search models (it switches to live mode). It costs more, but it is closer to what a user sees, and it records which sites the engines read and cite.
 - Rerunning the same command resumes and never pays twice for an answer it already has.
+- Direct models: a bare id or `openrouter:<id>` goes to OpenRouter; `openai:`, `anthropic:`, `gemini:`, `perplexity:`, `xai:`, `deepseek:`, `groq:`, `mistral:` go to that vendor with its own key, `local:` to a local server. Cost is the returned token usage times the price per token, taken from OpenRouter's public price list; if a direct model has no price there the run is refused until you pass `--price MODEL=IN,OUT` (USD per 1M input and output tokens). `--estimate` covers them too.
+- Live mode (web search) works with OpenRouter ids and `perplexity:`. Other direct models are list mode only; say so if the user asks for live with them.
+- API answers can differ from what a logged-in user sees in the ChatGPT app; say so in the report.
 
 Read the report in this order:
 1. The headline: mention rate on questions that do not name the brand, with its 95% interval and n.
@@ -114,13 +117,14 @@ Keep it short and in this shape:
 
 Avoid "guaranteed", "rank #1" and any promise about future answers.
 
-## Costs (OpenRouter list prices, checked December 2026)
+## Costs (OpenRouter list prices, checked December 2026; direct providers use the same prices unless `--price` says otherwise)
 
 | Run | Approximate cost |
 |---|---|
 | 100 questions x 7 default models, 1 run | about 0.10 USD |
 | 100 questions x 4 live web-search models, 1 run | about 5-6 USD |
 | `--models free` | 0 USD, with free-tier rate limits and weaker models |
+| `--models local:<model>` | 0 USD, runs on the user's machine |
 
 `--estimate` prices the exact run from OpenRouter's public price list before anything is spent.
 

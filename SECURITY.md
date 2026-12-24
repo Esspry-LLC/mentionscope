@@ -17,15 +17,16 @@ We aim to reply within 5 working days and to ship a fix or a clear plan within 3
 - `scan` makes plain GET requests to the site you name: the homepage, `/llms.txt` and `/robots.txt`.
 - `pages` makes plain GET requests to the site you name: `/robots.txt`, its sitemap files (an index and up to 5 child sitemaps), the homepage and up to `--limit` (at most 50) of its pages, with 4 parallel fetches by default. Pages are read up to 5 MB each. Pages are only audited on the host you named; sitemap files that its robots.txt lists are fetched from wherever they point.
 - `questions` and `fix` make no network requests; they only read and write local files.
-- `visibility --estimate` downloads OpenRouter's public model price list (no key sent). `--models free` does the same.
-- `visibility` (measuring) sends your questions to OpenRouter and the model providers you choose, under their terms. Results are written only to the local file you name with `--out` (and `--json`).
+- `visibility --estimate` downloads OpenRouter's public model price list (no key sent) when a model needs a price from it. `--models free` does the same.
+- `visibility` (measuring) sends your questions to OpenRouter by default, or to the provider you name in `--models` (OpenAI, Anthropic, Google, Perplexity, xAI, DeepSeek, Groq, Mistral), or to the local server at `MENTIONSCOPE_LOCAL_URL` (default `http://localhost:11434/v1`), under their terms. Results are written only to the local file you name with `--out` (and `--json`).
 
 Fetched web pages are only parsed as text. mentionscope never runs scripts from them.
 
 **API key**
 
-- The OpenRouter key is read from the `OPENROUTER_API_KEY` environment variable. On Windows, if the variable is not set in the session, mentionscope also looks in the current user's environment in the registry (`HKCU\Environment`), where `setx` stores it. Nothing else is read.
-- The key is sent only to `openrouter.ai` as an Authorization header. It is never written to disk, never printed, and never put in a results file or a log line. Don't pass it on a command line.
+- Each key is read from its own environment variable: `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` (or `GOOGLE_API_KEY`), `PERPLEXITY_API_KEY`, `XAI_API_KEY`, `DEEPSEEK_API_KEY`, `GROQ_API_KEY`, `MISTRAL_API_KEY`. Only the keys of providers named in `--models` are read. On Windows, if a variable is not set in the session, mentionscope also looks in the current user's environment in the registry (`HKCU\Environment`), where `setx` stores it. Nothing else is read.
+- A key is sent only to its own provider's host, in an Authorization header (`x-api-key` for Anthropic). It is never put in a URL, written to disk, printed, or stored in a results file or a log line, and error messages carry only the HTTP status. Don't pass keys on a command line.
+- Local models (`local:`) need no key and only talk to the URL you set in `MENTIONSCOPE_LOCAL_URL`.
 - No command needs a key except measuring with `visibility`.
 
 **Budget**

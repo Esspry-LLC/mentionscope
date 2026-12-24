@@ -4,9 +4,10 @@ Ask AI models the questions your buyers ask, then record whether they
 recommend you, where you rank, which competitors they name instead, and which
 websites they read to decide.
 
-Runs through OpenRouter (one key, hundreds of models). Bring your own key in
-the OPENROUTER_API_KEY environment variable; mentionscope never stores or prints it.
-Standard library only.
+Runs through OpenRouter by default (one key, hundreds of models), or straight to a vendor
+(openai:, anthropic:, gemini:, perplexity:, xai:, deepseek:, groq:, mistral:) or a local
+model server (local:). Bring your own keys in environment variables; mentionscope never
+stores or prints them. Standard library only.
 
 Two modes:
   list  The model answers from what it already knows and returns a ranked JSON
@@ -31,9 +32,11 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 from . import __version__
+from . import providers as P
+from .providers import Ctx, chat, http_json, provider_of  # noqa: F401 - chat and http_json stay importable from here
 
-API = "https://openrouter.ai/api/v1"
-UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
+API = P.OPENROUTER
+UA = P.UA
 KEY_ENV = "OPENROUTER_API_KEY"
 
 PRESETS = {
@@ -174,50 +177,8 @@ def host(url: str) -> str:
 # ---------- OpenRouter ----------
 
 def api_key():
-    k = os.environ.get(KEY_ENV)
-    if k or os.name != "nt":
-        return k
-    try:  # Windows: a key set with setx lives in the user environment
-        import winreg
-        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as h:
-            return winreg.QueryValueEx(h, KEY_ENV)[0]
-    except OSError:
-        return None
-
-
-def http_json(url, body=None, key=None, timeout=120):
-    data = json.dumps(body).encode() if body is not None else None
-    headers = {"Content-Type": "application/json", "User-Agent": UA,
-               "X-Title": "mentionscope", "HTTP-Referer": "https://github.com/Esspry-LLC/mentionscope"}
-    if key:
-        headers["Authorization"] = "Bearer " + key
-    req = urllib.request.Request(url, data, headers)
-    with urllib.request.urlopen(req, timeout=timeout) as f:
-        return json.load(f)
-
-
-def chat(key, model, messages, web=False, max_tokens=300):
-    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "usage": {"include": True}}
-    if not web:
-        body["temperature"] = 0.7
-        body["reasoning"] = {"enabled": False}
-    elif not model.startswith("perplexity/"):  # perplexity always searches
-        body["plugins"] = [{"id": "web"}]
-    try:
-        j = http_json(API + "/chat/completions", body, key)
-    except urllib.error.HTTPError as e:
-        if e.code == 400 and "reasoning" in body:  # some models refuse to switch reasoning off
-            e.close()
-            body.pop("reasoning")
-            body["max_tokens"] = max(max_tokens, 1200)
-            j = http_json(API + "/chat/completions", body, key)
-        else:
-            raise
-    msg = (j.get("choices") or [{}])[0].get("message") or {}
-    sources = [a["url_citation"]["url"] for a in msg.get("annotations") or []
-               if a.get("type") == "url_citation" and (a.get("url_citation") or {}).get("url")]
-    c = (j.get("usage") or {}).get("cost")
-    return msg.get("content") or "", sources, (float(c) if c is not None else None)
+    """The OpenRouter key (environment, or the Windows user environment)."""
+    return P.env_value(KEY_ENV)
 
 
 def models_catalog():
@@ -240,7 +201,15 @@ def resolve_models(spec: str, catalog=None):
         return list(PRESETS[spec])
     if spec == "free":
         return free_models(catalog or models_catalog())
-    return [m.strip() for m in spec.split(",") if m.strip()]
+    out = []
+    for m in spec.split(","):
+        m = m.strip()
+        if m:
+            P.check_model(m)
+            m = P.canon(m)
+            if m not in out:
+                out.append(m)
+    return out
 
 
 # ---------- one question ----------
@@ -261,6 +230,14 @@ def _retry(fn, attempts=3):
             time.sleep(2)
 
 
+def extract_model(key, model):
+    """Which model pulls the names out of a live answer: the small OpenRouter model, or, when the run
+    has no OpenRouter key, the model that gave the answer."""
+    if isinstance(key, Ctx) and "openrouter" not in key.keys:
+        return model
+    return EXTRACT_MODEL
+
+
 def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
     """Return one result record. Never raises; failures land in r['error'].
 
@@ -270,8 +247,8 @@ def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
     name-extraction step fails, the answer is kept and the brand is still
     found by text matching.
     """
-    r = {"model": model, "mode": mode, "question": question, "brand": brand.name,
-         "run": run, "t": int(time.time()), "cost": 0.0}
+    r = {"model": model, "provider": provider_of(model), "mode": mode, "question": question,
+         "brand": brand.name, "run": run, "t": int(time.time()), "cost": 0.0}
 
     def add(cost):
         if cost is None:
@@ -292,7 +269,8 @@ def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
             names = None
             if text.strip():
                 try:
-                    etext, _, ecost = _retry(lambda: chat_fn(key, EXTRACT_MODEL, [
+                    xmodel = extract_model(key, model)
+                    etext, _, ecost = _retry(lambda: chat_fn(key, xmodel, [
                         {"role": "system", "content": EXTRACT_PROMPT}, {"role": "user", "content": text}]))
                     add(ecost)
                     names = parse_names(etext)
@@ -352,18 +330,32 @@ GUARANTEE = ("Each call is reserved at its model's price ceiling (twice the pric
              "first call of a model when no price list is available.")
 
 
-def per_call_estimate(model, mode, catalog):
-    """Estimated USD for one call of `model` from OpenRouter's price list, or None when it has no price there."""
-    p = ((catalog or {}).get(model) or {}).get("pricing")
-    if not p:
-        return None
+def per_call_estimate(model, mode, catalog, prices=None):
+    """Estimated USD for one call of `model`, or None when no price is known.
+
+    OpenRouter models: OpenRouter's price list. Direct models: --price, else the same list under the
+    vendor's id (openai:x -> openai/x). Local models are free."""
+    prov = provider_of(model)
     e = EST[mode]
-    per = e["in"] * float(p.get("prompt") or 0) + e["out"] * float(p.get("completion") or 0) \
-        + float(p.get("request") or 0)
+    if prov == "openrouter":
+        p = ((catalog or {}).get(model) or {}).get("pricing")
+        if not p:
+            return None
+        per = e["in"] * float(p.get("prompt") or 0) + e["out"] * float(p.get("completion") or 0) \
+            + float(p.get("request") or 0)
+        if mode == "live":
+            if not model.startswith("perplexity/"):
+                per += e["searches"] * float(p.get("web_search") or 0)
+            per += 900 * 1e-7  # extraction call, roughly
+        return per
+    if prov == "local":
+        return 0.0
+    pr = (prices or {}).get(P.canon(model)) or P.price_of(model, catalog)
+    if pr is None:
+        return None
+    per = e["in"] * pr.inp + e["out"] * pr.out + pr.req
     if mode == "live":
-        if not model.startswith("perplexity/"):
-            per += e["searches"] * float(p.get("web_search") or 0)
-        per += 900 * 1e-7  # extraction call, roughly
+        per += 900 * 1e-7
     return per
 
 
@@ -400,7 +392,7 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
     ceilings, priced = {}, set()   # per-call USD ceiling per model; models that have reported a cost
     for m in {j[0] for j in jobs}:
-        est = per_call_estimate(m, mode, catalog)
+        est = per_call_estimate(m, mode, catalog, getattr(key, "prices", None))
         if est is not None:
             ceilings[m] = 2 * est
     for r in old:
@@ -411,13 +403,14 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
     ok = unknown = 0
     assumed = 0.0   # what calls without a reported cost are assumed to have cost
     fatal = None
+    refused = {}   # provider -> HTTP code, for providers that refused the key (their models are skipped)
     budget_stop = False
     pending = list(jobs)
     with open(out_path, "a", encoding="utf-8", newline="\n") as f, ThreadPoolExecutor(max(1, workers)) as ex:
         running = {}   # future -> model
 
         def live_jobs():
-            pending[:] = [j for j in pending if j[0] not in disabled]
+            pending[:] = [j for j in pending if j[0] not in disabled and provider_of(j[0]) not in refused]
             return pending
 
         def fill():
@@ -472,13 +465,18 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
                         if m not in priced and m not in disabled:
                             disabled.add(m)
                             log(f"  {m} reports no cost, so --budget cannot cap it: stopped after its first call. "
-                                "Pick another model, or check this one's spend on openrouter.ai.")
+                                "Pick another model, or check this one's spend with its provider.")
                     else:
                         ceilings[m] = max(ceilings.get(m, 0.0), r.get("cost", 0))
                         priced.add(m)
                 if "error" in r:
-                    if r["error"] in ("HTTP 401", "HTTP 402") and not fatal:
-                        fatal = r["error"]
+                    pv = provider_of(m)
+                    if r["error"] == "HTTP 402" and not fatal:
+                        fatal = (pv, r["error"])
+                    elif r["error"] in ("HTTP 401", "HTTP 403") and pv not in refused:
+                        refused[pv] = r["error"]
+                        log(f"  {pv} refused the key ({r['error']}): {P.key_hint(pv).replace('set', 'check', 1)}. "
+                            f"Skipping its models; the others go on.")
                     fails[m] += 1
                     if fails[m] >= 10 and m not in disabled:
                         disabled.add(m)
@@ -491,21 +489,27 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
             fill()
     log(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
     if unknown:
-        log(f"  note: OpenRouter reported no cost for {unknown} calls, so the budget may be undercounted")
+        log(f"  note: {unknown} calls reported no cost, so the budget may be undercounted")
     if fatal:
-        raise SystemExit(f"OpenRouter refused the key or credit ran out ({fatal}). "
+        raise SystemExit(f"{fatal[0]} says credit ran out or payment is needed ({fatal[1]}). "
                          "Answers paid so far are saved; rerun to continue.")
+    if refused and not ok:
+        pv = next(iter(refused))
+        raise ValueError(f"{pv} refused the key ({refused[pv]}), so nothing was measured. "
+                         f"{P.key_hint(pv).replace('set', 'Check', 1)}.")
     if budget_stop and any(j[0] not in disabled for j in pending):
         log(f"stopped before the next call could pass the budget ({spent:.2f} of {budget:.2f} USD spent). "
             "Run again with a higher --budget to continue.")
     return spent
 
 
-def estimate(questions, models, mode="list", catalog=None, runs=1):
-    catalog = catalog or models_catalog()
+def estimate(questions, models, mode="list", catalog=None, runs=1, prices=None):
+    needs = any(provider_of(m) == "openrouter" or not (prices or {}).get(P.canon(m)) and provider_of(m) != "local"
+                for m in models)
+    catalog = catalog if catalog is not None else (models_catalog() if needs else {})
     rows, missing = [], []
     for m in models:
-        per = per_call_estimate(m, mode, catalog)
+        per = per_call_estimate(m, mode, catalog, prices)
         if per is None:
             missing.append(m)
             continue
@@ -573,6 +577,11 @@ SMALL_MARK_NOTE = f"\\* Fewer than {SMALL_N} samples: the interval is wide, so t
 
 
 # ---------- report ----------
+
+def record_provider(r):
+    """Provider of a stored answer. Files from before 0.4.0 have no field: those came from OpenRouter."""
+    return r.get("provider") or "openrouter"
+
 
 def _usable(results):
     return [r for r in results if "error" not in r and not r.get("unparsed")]
@@ -658,6 +667,11 @@ def summarize(results, brand: Brand):
     if brand.domain and live:
         citation = rate_stats([1 if any(brand.owns_url(u) for u in r.get("sources") or []) else None
                                for r in live])
+    by_provider = {}
+    for r in results:
+        d = by_provider.setdefault(record_provider(r), {"answers": 0, "cost": 0.0})
+        d["answers"] += 0 if "error" in r or r.get("unparsed") else 1
+        d["cost"] = round(d["cost"] + r.get("cost", 0), 6)
     return {
         "brand": brand.name,
         "domain": brand.domain,
@@ -665,6 +679,7 @@ def summarize(results, brand: Brand):
         "failed": len(results) - len(rows),
         "cost": round(sum(r.get("cost", 0) for r in results), 4),
         "runs": runs,
+        "by_provider": by_provider,
         "by_model": {m: dict(c) for m, c in sorted(by_model.items())},
         "questions": dict(collections.Counter(best.values())),
         "question_count": len(best),
@@ -887,10 +902,15 @@ def main(argv=None):
     ap.add_argument("--domain", default="", help="brand's website, e.g. acme.com")
     ap.add_argument("--questions", help="text file, one buyer question per line")
     ap.add_argument("--compare", metavar="BEFORE.jsonl", help="print a before/after table against --out and exit")
-    ap.add_argument("--models", default="default", help="'default', 'live', 'free', or a comma list of OpenRouter ids")
+    ap.add_argument("--models", default="default", help="'default', 'live', 'free', or a comma list of model ids. A bare id (or openrouter:id) "
+                    "goes to OpenRouter; openai:, anthropic:, gemini:, perplexity:, xai:, deepseek:, groq:, "
+                    "mistral: go straight to that vendor; local: to a local server")
     ap.add_argument("--mode", choices=["list", "live"], default=None, help="default: live for the live preset, else list")
     ap.add_argument("--budget", type=float, default=2.0, help="stop when this many USD are spent (default 2)")
     ap.add_argument("--out", default="visibility.jsonl", help="results file; rerun to resume")
+    ap.add_argument("--price", action="append", default=[], metavar="MODEL=IN,OUT",
+                    help="USD per 1M input,output tokens for a direct model, e.g. openai:gpt-x=2.5,10 "
+                         "(repeatable). Overrides or fills in the price list; needed when a direct model has no price there")
     ap.add_argument("--workers", type=positive_int, default=6)
     ap.add_argument("--runs", type=positive_int, default=1,
                     help="ask every model every question this many times (default 1); repeats show how stable the answers are")
@@ -919,12 +939,49 @@ def main(argv=None):
     questions = read_questions(a.questions)
     if not questions:
         ap.error(f"no questions found in {a.questions}")
-    catalog = models_catalog() if a.estimate or a.models == "free" else None
+    overrides = P.parse_price_args(a.price)
+    catalog = models_catalog() if a.models == "free" else None
     models = resolve_models(a.models, catalog)
     if not models:
         sys.exit("no models selected")
+    if mode == "live":
+        bad = [m for m in models if provider_of(m) not in ("openrouter", "perplexity")]
+        if bad:
+            raise ValueError(
+                f"live mode searches the web, and that is only built in for OpenRouter models and perplexity: "
+                f"(not {', '.join(bad)}). Use the OpenRouter id for live mode (for example openai/gpt-6-luna), "
+                "or use --mode list for direct models.")
+    direct = [m for m in models if provider_of(m) not in ("openrouter", "local")]
+    if not a.estimate:
+        need = sorted({provider_of(m) for m in models} - {"local"}, key=lambda x: (x != "openrouter", x))
+        if mode == "live" and "openrouter" not in need and P.find_key("openrouter"):
+            need.append("openrouter")   # lets a cheap OpenRouter model extract the names from live answers
+        keys = {pv: P.find_key(pv) for pv in need}
+        lacking = [pv for pv in need if not keys[pv]]
+        if lacking:
+            raise ValueError("; ".join(P.key_hint(pv) for pv in lacking)
+                             + ". Use --estimate to see the cost without a key.")
+        if "local" in {provider_of(m) for m in models}:
+            P.local_base()   # fail early on a bad MENTIONSCOPE_LOCAL_URL
+    if catalog is None and (any(provider_of(m) == "openrouter" for m in models)
+                            or any(m not in overrides for m in direct)):
+        try:  # the public price list sets each model's price ceiling for --budget; no key needed
+            catalog = models_catalog()
+        except Exception:  # noqa: BLE001
+            if a.estimate:
+                raise
+            catalog = None
+            print("note: could not fetch OpenRouter's price list; each model's first call runs alone "
+                  "and may pass --budget.", file=sys.stderr)
+    prices, unpriced = {}, []
+    for m in direct:
+        pr = P.price_of(m, catalog, overrides)
+        if pr is None:
+            unpriced.append(m)
+        else:
+            prices[m] = pr
     if a.estimate:
-        rows, missing = estimate(questions, models, mode, catalog, a.runs)
+        rows, missing = estimate(questions, models, mode, catalog or {}, a.runs, prices)
         total = sum(c for _, c in rows)
         for m, c in sorted(rows, key=lambda x: -x[1]):
             print(f"{c:9.4f} USD  {m}")
@@ -932,18 +989,14 @@ def main(argv=None):
               f"{len(questions) * len(rows) * a.runs} queries, "
               f"about {total:.2f} USD in {mode} mode (rough; reasoning models can cost several times more)")
         if missing:
-            print("not on OpenRouter right now:", ", ".join(missing))
+            print("no price known right now (add --price MODEL=IN,OUT for direct models):", ", ".join(missing))
         return 0
-    key = api_key()
-    if not key:
-        sys.exit(f"set {KEY_ENV} first (https://openrouter.ai/keys). Use --estimate to see the cost without a key.")
-    if catalog is None:
-        try:  # the public price list sets each model's price ceiling for --budget; no key needed
-            catalog = models_catalog()
-        except Exception:  # noqa: BLE001
-            print("note: could not fetch OpenRouter's price list; each model's first call runs alone "
-                  "and may pass --budget.", file=sys.stderr)
-    run(questions, models, brand, a.out, mode, a.budget, a.workers, key, runs=a.runs, catalog=catalog)
+    if unpriced:
+        raise ValueError("no price known for " + ", ".join(unpriced) + ", so --budget could not cap it. "
+                         f"Pass --price {unpriced[0]}=IN,OUT (USD per 1 million input and output tokens), "
+                         "for example --price " + f"{unpriced[0]}=1.00,4.00")
+    ctx = Ctx(keys, prices)
+    run(questions, models, brand, a.out, mode, a.budget, a.workers, ctx, runs=a.runs, catalog=catalog)
     print()
     s = summarize(load_results(a.out), brand)
     print(report_md(s, brand))

@@ -2,6 +2,22 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [0.4.0] - 2026-12-24
+
+OpenRouter is no longer required for `visibility`.
+
+### Added
+- **Direct providers and local models.** `--models` takes `provider:model` ids: `openai:`, `anthropic:` (native Messages API), `gemini:`, `perplexity:`, `xai:`, `deepseek:`, `groq:`, `mistral:` and `local:` (any OpenAI-compatible server at `MENTIONSCOPE_LOCAL_URL`, default Ollama's `http://localhost:11434/v1`; cost always 0). A bare id or `openrouter:<id>` goes to OpenRouter exactly as before, and it stays the default.
+- Keys come only from each provider's environment variable (plus the Windows user-environment fallback). A missing key stops the run with a plain message naming the variable and exit code 2.
+- Cost and `--budget` work for direct providers: token usage from the response times the price per token. Prices come from OpenRouter's public list (`openai:gpt-x` is looked up as `openai/gpt-x`). New `--price MODEL=IN,OUT` (USD per 1M tokens, repeatable) overrides it or fills gaps; a direct model with no known price is refused (exit 2). `--estimate` covers direct models.
+- Live mode works with `perplexity:` (its citations are recorded as cited sites) and OpenRouter models; other direct models in live mode stop with a plain message.
+- Results records carry a `provider` field; files without it count as OpenRouter. `--json` summaries add `by_provider`. The resume key is unchanged.
+- 401/403 stop only that provider and the rest go on; 402 or an insufficient-quota answer (also sent as 429 or 400 by some vendors) stops the run and keeps what was paid for.
+
+### Changed
+- Python 3.10 or newer (3.9 reached end of life). CI runs 3.10 to 3.14 on Linux and 3.12 and 3.14 on Windows.
+- A missing key, an unknown model prefix or a bad `--price` now exits with code 2 (was 1 for the missing key).
+
 ## [0.3.1] - 2026-12-24
 
 Fixes from an independent QA pass.

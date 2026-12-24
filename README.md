@@ -1,10 +1,10 @@
 # mentionscope
 
-[![CI](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml) ![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue) ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 **mentionscope is an open-source GEO tool and AI visibility tracker.** It measures whether ChatGPT, Claude, Gemini and Perplexity recommend your brand when buyers ask them, shows who they name instead, fixes what is in your control (crawler access, llms.txt, JSON-LD, page content) and measures again. Every rate comes with a 95% confidence interval, every before/after with a significance test, and every paid run with a budget cap.
 
-It is a zero-dependency Python CLI (3.9+) and a GEO skill for Claude Code, Codex, Gemini CLI and Cursor. AI calls go through [OpenRouter](https://openrouter.ai) with your own key. Scanning, page audits, question sets, fix files and cost estimates need no key.
+It is a zero-dependency Python CLI (3.10+) and a GEO skill for Claude Code, Codex, Gemini CLI and Cursor. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](#providers)). Scanning, page audits, question sets, fix files and cost estimates need no key.
 
 ```
 pip install git+https://github.com/Esspry-LLC/mentionscope
@@ -98,7 +98,7 @@ mentionscope visibility --brand "Acme Plumbing" --alias "Acme Plumbers" --domain
     --questions q.txt --budget 3 --out before.jsonl
 ```
 
-The key comes from the `OPENROUTER_API_KEY` environment variable; on Windows, a key saved with `setx` is also found in the user environment (registry), so a new terminal is not needed. mentionscope never writes or prints it.
+The key comes from the `OPENROUTER_API_KEY` environment variable (other providers use their own, see [Providers](#providers)); on Windows, a key saved with `setx` is also found in the user environment (registry), so a new terminal is not needed. mentionscope never writes or prints it.
 
 Each question goes to each model and is recorded: are you named, at what rank, who is named instead, and (in live mode) which websites the model read. The report keeps questions that contain your brand name apart from the rest, because those are easy to win and would make the headline number look better than it is. Use `--estimate` first: it prices the run from OpenRouter's public price list without needing a key.
 
@@ -118,6 +118,32 @@ mentionscope visibility --brand "Acme Plumbing" --domain acme.com --questions q.
 `--runs 5` asks every model every question 5 times (cost scales with it, and `--estimate` includes it). The report then shows rates like "34% (95% CI 22-48%, n=50)", your share of all names listed, the competitors named most often with their average position, and the questions where you appear in some runs but not all. Fewer than 30 samples gets a warning that the interval is wide, and a per-model rate on fewer than 30 samples is marked with `*`. `--json summary.json` writes the same numbers for other tools to read. Older results files without repeat numbers still work.
 
 Budget cap: before each call mentionscope checks that money spent plus the price ceilings of every call in flight plus this one still fits `--budget`. Each call is reserved at its model's price ceiling (twice the price-list estimate, raised to the highest cost seen for that model), and the run stops before the next call could cross the budget; the only possible overshoot is a call that costs more than its model's ceiling, which includes the first call of a model when no price list is available. The price list is OpenRouter's public one (the same data `--estimate` uses); without it, each model's first call runs alone. A call that reports no cost is assumed to cost its ceiling, and a model that never reports a cost is stopped after its first call, because no budget can cap it. Runs resume where they left off when you run the same command again, so you never pay twice for the same answer. Answers don't depend on the brand, so `--report` on the same file works for any brand, including your competitors.
+
+### Providers
+
+OpenRouter stays the default: one key reaches every vendor. You can also use your own vendor keys, or a model running on your machine, with no OpenRouter account. Give `--models` ids as `provider:model`; a bare id or `openrouter:<id>` goes to OpenRouter as before.
+
+| Prefix | Key (environment variable) | Notes |
+|---|---|---|
+| none, `openrouter:` | `OPENROUTER_API_KEY` | default; live (web-search) mode works here |
+| `openai:` | `OPENAI_API_KEY` | `openai:gpt-x` |
+| `anthropic:` | `ANTHROPIC_API_KEY` | native Messages API |
+| `gemini:` | `GEMINI_API_KEY` or `GOOGLE_API_KEY` | Google's OpenAI-compatible endpoint |
+| `perplexity:` | `PERPLEXITY_API_KEY` | Sonar searches the web itself: works in live mode, cited sites are recorded |
+| `xai:` `deepseek:` `groq:` `mistral:` | `XAI_API_KEY` `DEEPSEEK_API_KEY` `GROQ_API_KEY` `MISTRAL_API_KEY` | OpenAI-compatible endpoints |
+| `local:` | none | OpenAI-compatible server at `MENTIONSCOPE_LOCAL_URL`, default `http://localhost:11434/v1` (Ollama; LM Studio is `http://localhost:1234/v1`). Always 0 USD |
+
+```
+mentionscope visibility --brand "Acme Plumbing" --questions q.txt --models local:llama3.2:3b
+mentionscope visibility --brand "Acme Plumbing" --questions q.txt --models openai:gpt-x,anthropic:claude-x --budget 2
+mentionscope visibility --brand "Acme Plumbing" --questions q.txt --models groq:llama-x --price groq:llama-x=0.05,0.08
+```
+
+Direct providers work in `list` mode. Live mode (web search) works with OpenRouter models and `perplexity:`; any other direct model in live mode stops with a plain message. For a live run without an OpenRouter key, a perplexity model also extracts the names from its own answer.
+
+Cost and `--budget` work the same way: cost is the token usage the API returns times the price per token. Prices come from OpenRouter's public price list (`openai:gpt-x` is looked up as `openai/gpt-x`, no key needed), and `--price MODEL=IN,OUT` (USD per 1 million input and output tokens, repeatable) overrides it or fills a gap. A direct model with no known price is refused, with exit code 2, rather than run without a cap; `--estimate` shows it as "no price known". Local models are free and need no price.
+
+API answers can differ from what a logged-in user sees in the ChatGPT app, Claude app or Gemini app.
 
 **4. Fix: the files you can change today**
 
