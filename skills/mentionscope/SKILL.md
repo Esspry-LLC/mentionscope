@@ -2,12 +2,14 @@
 name: mentionscope
 description: GEO (generative engine optimization) and AI search visibility, run the way a specialist runs it. Use when someone asks whether ChatGPT, Claude, Gemini, Perplexity or Google AI Overviews recommend or cite a brand, wants a GEO audit, AI visibility tracking, share of voice in AI answers, an llms.txt file, robots.txt rules for AI crawlers, JSON-LD for AI search, a content citability review, or a before/after report on GEO work. Drives the mentionscope CLI (scan, pages, questions, visibility, fix, compare), which measures with confidence intervals and a budget cap.
 license: MIT
-compatibility: Requires Python 3.10+ and network access to the sites being checked. Measuring (visibility) needs one key: OPENROUTER_API_KEY, or a vendor key such as OPENAI_API_KEY, or a local model server (no key). scan, pages, questions, fix and --estimate need no key.
+compatibility: Requires Python 3.10+ and network access to the sites being checked. Measuring (visibility) needs one of OPENROUTER_API_KEY, a vendor key such as OPENAI_API_KEY, or a local model server (no key). scan, pages, questions, fix and --estimate need no key.
 ---
 
 # GEO with mentionscope
 
 This skill turns a coding agent into a careful GEO analyst. The work is a loop: find what blocks AI engines, measure who they recommend today, fix what the site controls, then measure again with the same questions and show whether the change is real.
+
+> The same tools exist as MCP tools when the mentionscope MCP server is installed (`mentionscope mcp`): `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report`, `compare`. Prefer them over shell commands when they are available. `visibility_start` spends money: it needs `confirm_spend=true` and `budget_usd`, and only after the user has seen the `estimate` and said yes. It returns a job id; poll `visibility_status`, then read `visibility_report`.
 
 ## Rules
 

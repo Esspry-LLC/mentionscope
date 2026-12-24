@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .scanner import MAX_BYTES, scan
 from .textio import positive_int, read_text, utf8_stdio
 
-COMMANDS = ("scan", "pages", "questions", "visibility", "fix")
+COMMANDS = ("scan", "pages", "questions", "visibility", "fix", "mcp")
 
 USAGE = """mentionscope: AI-search (GEO) toolkit
 
@@ -20,6 +20,8 @@ USAGE = """mentionscope: AI-search (GEO) toolkit
                  mentionscope fix --example > facts.json       a filled-in facts file to start from
   5. re-measure  mentionscope visibility ... --out after.jsonl
                  mentionscope visibility --brand "Acme" --out after.jsonl --compare before.jsonl
+
+  *  mcp         mentionscope mcp                              MCP server (stdio) so any AI agent can use all of the above
 
 Run 'mentionscope <command> -h' for every option.
 """
@@ -97,6 +99,8 @@ def _dispatch(argv):
         from .visibility import main as run_cmd
     elif cmd == "fix":
         from .fixgen import main as run_cmd
+    elif cmd == "mcp":
+        from .mcp import main as run_cmd
     elif cmd == "pages":
         from .pages import main as run_cmd
     elif cmd == "questions":

@@ -29,6 +29,14 @@ Fetched web pages are only parsed as text. mentionscope never runs scripts from 
 - Local models (`local:`) need no key and only talk to the URL you set in `MENTIONSCOPE_LOCAL_URL`.
 - No command needs a key except measuring with `visibility`.
 
+**MCP server (`mentionscope mcp`)**
+
+- It is a local process that talks to the AI agent that started it over stdin and stdout (JSON-RPC, one message per line). It opens no network port and nothing on stdout but protocol messages; logs go to stderr.
+- Trust boundary: the agent can call its tools with whatever arguments it chooses, and the tools act with your user's rights. `scan` and `pages` fetch the sites you name; `fix` writes three files into the folder given and refuses to overwrite existing ones unless `overwrite=true`; `visibility_report` and `compare` read results files you point them at; `visibility_start` writes a results file and calls model APIs.
+- Spending needs both `confirm_spend=true` and a `budget_usd`, and the run is capped by the same budget guarantee as the CLI. The tool description tells the agent to show the `estimate` and get your yes first; the server cannot check that you said it, so treat approval of the tool call in your agent as that yes.
+- Keys are read only from environment variables (the same list as above). There is no tool argument for a key, so a key never passes through the conversation, and error results never contain request headers or tracebacks.
+- Run it only from an agent you trust, and keep API keys scoped to the spend you accept (a provider-side budget limit is the strongest cap).
+
 **Budget**
 
 - `--budget` is a spending cap in USD. Each call is reserved at its model's price ceiling (twice the price-list estimate, raised to the highest cost seen for that model), and the run stops before the next call could cross the budget; the only possible overshoot is a call that costs more than its model's ceiling, which includes the first call of a model when no price list is available. Run `--estimate` first. A model that never reports a cost is stopped after its first call, because no budget can cap it; if only some calls report no cost, they are assumed to cost their ceiling and the run says the budget may be undercounted.

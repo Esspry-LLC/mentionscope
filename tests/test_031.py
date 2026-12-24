@@ -23,7 +23,7 @@ QUIET = lambda *_: None
 EMPTY = '{"recommendations": []}'
 
 
-def counting_chat(costs, delay=0.01):
+def counting_chat(costs, delay=0.01, wait_for=0):
     """Fake chat_fn. costs: number (constant), list (cycled by call number) or None (no cost reported).
     Records how many calls were running together, and how many started before the first one finished."""
     st = {"n": 0, "active": 0, "max_active": 0, "done": 0, "started_before_first_done": 0}
@@ -38,6 +38,9 @@ def counting_chat(costs, delay=0.01):
             if st["done"] == 0:
                 st["started_before_first_done"] += 1
         time.sleep(delay)
+        end = time.time() + 5
+        while st["n"] < wait_for and time.time() < end:   # hold the first call until others have started
+            time.sleep(0.001)
         with lock:
             st["active"] -= 1
             st["done"] += 1
@@ -139,13 +142,13 @@ class BudgetIsACap(unittest.TestCase):
 
     def test_price_list_seeds_the_ceiling(self):
         cat = {"cheap": {"pricing": {"request": "0.005"}}, "dear": {"pricing": {"request": "0.5"}}}
-        chat = counting_chat({"cheap": 0.01, "dear": 1.0})
+        chat = counting_chat({"cheap": 0.01, "dear": 1.0}, wait_for=2)
         recs = self.go(chat, 0.5, models=("cheap", "dear"), catalog=cat)  # QA's case: budget 0.5, dear call 1.0
         self.assertLessEqual(sum(r["cost"] for r in recs), 0.5 + 1e-9)
         self.assertEqual({r["model"] for r in recs}, {"cheap"})
         self.assertEqual(len(recs), 30)  # the dear model not fitting must not stall the cheap one
         os.remove(self.out)
-        chat = counting_chat({"cheap": 0.01, "dear": 1.0})
+        chat = counting_chat({"cheap": 0.01, "dear": 1.0}, wait_for=2)
         recs = self.go(chat, 3.0, models=("cheap", "dear"), catalog=cat)
         self.assertLessEqual(sum(r["cost"] for r in recs), 3.0 + 1e-9)
         self.assertGreater(chat.st["started_before_first_done"], 1)  # priced: first calls need not run alone

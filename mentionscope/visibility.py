@@ -892,6 +892,60 @@ def write_json(path, data):
         f.write("\n")
 
 
+def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None):
+    """Resolve --models, check the live-mode rules, find prices and keys. Raises ValueError with a plain message.
+
+    Returns (models, catalog, prices, ctx); ctx is None for an estimate (no key needed)."""
+    catalog_fn = catalog_fn or models_catalog
+    overrides = P.parse_price_args(price_args)
+    catalog = catalog_fn() if spec == "free" else None
+    models = resolve_models(spec, catalog)
+    if not models:
+        raise ValueError("no models selected")
+    if mode == "live":
+        bad = [m for m in models if provider_of(m) not in ("openrouter", "perplexity")]
+        if bad:
+            raise ValueError(
+                f"live mode searches the web, and that is only built in for OpenRouter models and perplexity: "
+                f"(not {', '.join(bad)}). Use the OpenRouter id for live mode (for example openai/gpt-6-luna), "
+                "or use --mode list for direct models.")
+    direct = [m for m in models if provider_of(m) not in ("openrouter", "local")]
+    keys = {}
+    if not estimate_only:
+        need = sorted({provider_of(m) for m in models} - {"local"}, key=lambda x: (x != "openrouter", x))
+        if mode == "live" and "openrouter" not in need and P.find_key("openrouter"):
+            need.append("openrouter")   # lets a cheap OpenRouter model extract the names from live answers
+        keys = {pv: P.find_key(pv) for pv in need}
+        lacking = [pv for pv in need if not keys[pv]]
+        if lacking:
+            raise ValueError("; ".join(P.key_hint(pv) for pv in lacking)
+                             + ". Use --estimate to see the cost without a key.")
+        if "local" in {provider_of(m) for m in models}:
+            P.local_base()   # fail early on a bad MENTIONSCOPE_LOCAL_URL
+    if catalog is None and (any(provider_of(m) == "openrouter" for m in models)
+                            or any(m not in overrides for m in direct)):
+        try:  # the public price list sets each model's price ceiling for --budget; no key needed
+            catalog = catalog_fn()
+        except Exception:  # noqa: BLE001
+            if estimate_only:
+                raise
+            catalog = None
+            print("note: could not fetch OpenRouter's price list; each model's first call runs alone "
+                  "and may pass --budget.", file=sys.stderr)
+    prices, unpriced = {}, []
+    for m in direct:
+        pr = P.price_of(m, catalog, overrides)
+        if pr is None:
+            unpriced.append(m)
+        else:
+            prices[m] = pr
+    if unpriced and not estimate_only:
+        raise ValueError("no price known for " + ", ".join(unpriced) + ", so --budget could not cap it. "
+                         f"Pass --price {unpriced[0]}=IN,OUT (USD per 1 million input and output tokens), "
+                         "for example --price " + f"{unpriced[0]}=1.00,4.00")
+    return models, catalog, prices, (None if estimate_only else Ctx({k: x for k, x in keys.items() if x}, prices))
+
+
 def main(argv=None):
     import argparse
     from .textio import positive_int
@@ -939,47 +993,7 @@ def main(argv=None):
     questions = read_questions(a.questions)
     if not questions:
         ap.error(f"no questions found in {a.questions}")
-    overrides = P.parse_price_args(a.price)
-    catalog = models_catalog() if a.models == "free" else None
-    models = resolve_models(a.models, catalog)
-    if not models:
-        sys.exit("no models selected")
-    if mode == "live":
-        bad = [m for m in models if provider_of(m) not in ("openrouter", "perplexity")]
-        if bad:
-            raise ValueError(
-                f"live mode searches the web, and that is only built in for OpenRouter models and perplexity: "
-                f"(not {', '.join(bad)}). Use the OpenRouter id for live mode (for example openai/gpt-6-luna), "
-                "or use --mode list for direct models.")
-    direct = [m for m in models if provider_of(m) not in ("openrouter", "local")]
-    if not a.estimate:
-        need = sorted({provider_of(m) for m in models} - {"local"}, key=lambda x: (x != "openrouter", x))
-        if mode == "live" and "openrouter" not in need and P.find_key("openrouter"):
-            need.append("openrouter")   # lets a cheap OpenRouter model extract the names from live answers
-        keys = {pv: P.find_key(pv) for pv in need}
-        lacking = [pv for pv in need if not keys[pv]]
-        if lacking:
-            raise ValueError("; ".join(P.key_hint(pv) for pv in lacking)
-                             + ". Use --estimate to see the cost without a key.")
-        if "local" in {provider_of(m) for m in models}:
-            P.local_base()   # fail early on a bad MENTIONSCOPE_LOCAL_URL
-    if catalog is None and (any(provider_of(m) == "openrouter" for m in models)
-                            or any(m not in overrides for m in direct)):
-        try:  # the public price list sets each model's price ceiling for --budget; no key needed
-            catalog = models_catalog()
-        except Exception:  # noqa: BLE001
-            if a.estimate:
-                raise
-            catalog = None
-            print("note: could not fetch OpenRouter's price list; each model's first call runs alone "
-                  "and may pass --budget.", file=sys.stderr)
-    prices, unpriced = {}, []
-    for m in direct:
-        pr = P.price_of(m, catalog, overrides)
-        if pr is None:
-            unpriced.append(m)
-        else:
-            prices[m] = pr
+    models, catalog, prices, ctx = prepare(a.models, mode, a.price, a.estimate)
     if a.estimate:
         rows, missing = estimate(questions, models, mode, catalog or {}, a.runs, prices)
         total = sum(c for _, c in rows)
@@ -991,11 +1005,6 @@ def main(argv=None):
         if missing:
             print("no price known right now (add --price MODEL=IN,OUT for direct models):", ", ".join(missing))
         return 0
-    if unpriced:
-        raise ValueError("no price known for " + ", ".join(unpriced) + ", so --budget could not cap it. "
-                         f"Pass --price {unpriced[0]}=IN,OUT (USD per 1 million input and output tokens), "
-                         "for example --price " + f"{unpriced[0]}=1.00,4.00")
-    ctx = Ctx(keys, prices)
     run(questions, models, brand, a.out, mode, a.budget, a.workers, ctx, runs=a.runs, catalog=catalog)
     print()
     s = summarize(load_results(a.out), brand)

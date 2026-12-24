@@ -192,18 +192,37 @@ def robots_snippet(f) -> str:
     return "\n".join(L) + "\n"
 
 
+FIX_FILES = ("llms.txt", "schema.html", "robots-ai.txt")
+
+
+def write_files(f, out_dir, overwrite=True):
+    """Generate the three fix files from a facts dict and write them to out_dir. Returns the paths written.
+
+    With overwrite=False it refuses (ValueError, nothing written) if any of them already exists."""
+    files = {"llms.txt": llms_txt(f), "schema.html": schema_html(f), "robots-ai.txt": robots_snippet(f)}
+    if not overwrite:
+        clash = [n for n in FIX_FILES if os.path.exists(os.path.join(out_dir, n))]
+        if clash:
+            raise ValueError(f"{', '.join(clash)} already exist in {out_dir}. Pass overwrite=true to replace them, "
+                             "or choose another folder.")
+    os.makedirs(out_dir, exist_ok=True)  # only after everything generated without error
+    paths = []
+    for name, text in files.items():
+        path = os.path.join(out_dir, name)
+        with open(path, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write(text)
+        paths.append(path)
+    return paths
+
+
 def write_all(facts_path, out_dir):
     from .textio import read_text
     try:
         f = json.loads(read_text(facts_path))
     except json.JSONDecodeError as e:
         raise ValueError(f"{facts_path} is not valid JSON (line {e.lineno}: {e.msg})") from None
-    files = {"llms.txt": llms_txt(f), "schema.html": schema_html(f), "robots-ai.txt": robots_snippet(f)}
-    os.makedirs(out_dir, exist_ok=True)  # only after everything generated without error
-    for name, text in files.items():
-        with open(os.path.join(out_dir, name), "w", encoding="utf-8", newline="\n") as fh:
-            fh.write(text)
-    return sorted(files)
+    write_files(f, out_dir)
+    return sorted(FIX_FILES)
 
 
 def main(argv=None):
