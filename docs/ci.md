@@ -66,7 +66,7 @@ For a frozen supply chain, pin to a full commit SHA instead of a tag: `uses: Ess
 
 ### Things to know
 
-- GitHub-hosted runners use shared IP ranges that some CDNs and bot filters block. A site behind such a filter may answer the runner with 403 or 429, and `scan` reports that as a bot wall (`homepage_readable`) rather than a verdict. If that happens in CI and not on your laptop, allow the runner or run the check from a self-hosted runner.
+- GitHub-hosted runners use shared IP ranges that some CDNs and bot filters block. A site behind such a filter may answer the runner with 403 or 429, and `scan` reports a bot wall (`homepage_readable`), which carries no verdict on your robots.txt rules or markup. If that happens in CI and not on your laptop, allow the runner or run the check from a self-hosted runner.
 - The checks read the page as served, without running JavaScript, as crawlers that do not run scripts would.
 - `pages` sends up to `pages-limit` requests per domain, four at a time. Keep the limit modest on small sites.
 - This repository runs the action against example.com on every push and pull request (`.github/workflows/action-self-test.yml`). That workflow only runs on GitHub.

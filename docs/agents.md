@@ -10,7 +10,7 @@ cursor://anysphere.cursor-deeplink/mcp/install?name=mentionscope&config=eyJjb21t
 
 Claude Desktop reads the server entry from `%APPDATA%\Claude\claude_desktop_config.json` on Windows and `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS. Add keys for measuring with an `"env": {"OPENROUTER_API_KEY": "..."}` block, or better, set them in your system environment. For VS Code, the same server in `.vscode/mcp.json` uses a top-level `servers` key and `"type": "stdio"`.
 
-**Codex** waits 60 seconds per tool call by default and `pages` on a big site can take longer, so raise it in `~/.codex/config.toml`:
+Codex waits 60 seconds per tool call by default and `pages` on a big site can take longer, so raise it in `~/.codex/config.toml`:
 
 ```toml
 [mcp_servers.mentionscope]

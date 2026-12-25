@@ -10,9 +10,9 @@ The brand is never part of the prompt. Answers therefore do not depend on the br
 
 ### List mode and live mode
 
-In **list mode** the model answers from what it already knows. The system prompt asks for a JSON object with a `recommendations` list of at most 10 company names, best first, and nothing else. It is cheap and repeatable, so it suits trend lines.
+In list mode the model answers from what it already knows. The system prompt asks for a JSON object with a `recommendations` list of at most 10 company names, best first, and nothing else. It is cheap and repeatable, so it suits trend lines.
 
-In **live mode** the question is sent as a user would type it, with web search turned on, and the answer is free text. A second, small model then extracts the recommended names from that text (the extraction prompt skips directories and sources such as Google, Yelp or Wikipedia). Live mode is closer to what a person sees and costs more, mostly because of search fees. The sites the model read are recorded as `sources`, which lets the report show how often your own domain was cited.
+In live mode the question is sent as a user would type it, with web search turned on, and the answer is free text. A second, small model then extracts the recommended names from that text (the extraction prompt skips directories and sources such as Google, Yelp or Wikipedia). Live mode is closer to what a person sees and costs more, mostly because of search fees. The sites the model read are recorded as `sources`, which lets the report show how often your own domain was cited.
 
 Which model does the extraction is a privacy choice, described in [Providers](providers.md).
 
@@ -80,15 +80,15 @@ Cost itself is the token usage the API returns times the price per token, or the
 
 These apply to any tool that asks AI models questions, this one included.
 
-- **Answers change.** The same question gets different answers from run to run, day to day and after model updates. A result is a sample from one period. Repeat the same question set over several weeks before reading anything into a trend.
-- **API answers are not app answers.** A model called through its API can differ from what a logged-in person sees in the ChatGPT, Claude or Gemini app, which add memory, personalization, location and their own search layers. Region and account matter too.
-- **The models are a sample.** The default preset uses 7 models and the live preset 4. They are a sample of AI assistants. Your customers may use others.
-- **The questions are your choice.** The rate describes the questions you asked. A set that does not look like real buyer wording gives a number that does not describe real buyers.
-- **A high rate is not traffic.** Being named in an answer does not mean anyone clicked, called or bought. mentionscope does not see your analytics.
-- **Mentions are not endorsements.** Tone is not judged. Read stored answers before quoting a number.
-- **Extraction can be wrong.** In live mode a model extracts the names from free text and can miss or invent one. The full answer is stored, so you can check.
-- **Small samples are noisy.** Under 30 samples per rate the interval is wide. Per-model rates have fewer samples than the headline.
-- **Page scores are heuristics.** The `scan` and `pages` scores say how well a site is built for being read and quoted. They do not predict being quoted. Measure the effect of any change with `visibility` before and after. See [Scoring](scoring.md) for the evidence behind the weights.
-- **Not independent.** Repeats of one question are correlated, which the significance test does not model.
+- Answers change. The same question gets different answers from run to run, day to day and after model updates. A result is a sample from one period. Repeat the same question set over several weeks before reading anything into a trend.
+- API answers are not app answers. A model called through its API can differ from what a logged-in person sees in the ChatGPT, Claude or Gemini app, which add memory, personalization, location and their own search layers. Region and account matter too.
+- The models are a sample. The default preset uses 7 models and the live preset 4, out of many AI assistants. Your customers may use others.
+- The questions are your choice. The rate describes the questions you asked. A set that does not look like real buyer wording gives a number that does not describe real buyers.
+- A high rate is not traffic. Being named in an answer does not mean anyone clicked, called or bought. mentionscope does not see your analytics.
+- Mentions are not endorsements. Tone is not judged. Read stored answers before quoting a number.
+- Extraction can be wrong. In live mode a model extracts the names from free text and can miss or invent one. The full answer is stored, so you can check.
+- Small samples are noisy. Under 30 samples per rate the interval is wide. Per-model rates have fewer samples than the headline.
+- Page scores are heuristics. The `scan` and `pages` scores say how well a site is built for being read and quoted. They do not predict being quoted. Measure the effect of any change with `visibility` before and after. See [Scoring](scoring.md) for the evidence behind the weights.
+- Repeats are correlated. Repeats of one question are not independent samples, and the significance test does not model that.
 
 The rest of what moves AI answers, such as review sites, directories, press and comparison articles, is outside what these files and pages can change. mentionscope shows where you stand and which sites the models read. It cannot earn the mentions.

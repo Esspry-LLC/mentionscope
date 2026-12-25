@@ -46,7 +46,7 @@ In live mode a second model extracts the recommended names from the answer text.
 
 Cost is the token usage the API returns times the price per token. For OpenRouter models it is the cost OpenRouter reports. Prices come from OpenRouter's public price list (`openai:gpt-x` is looked up as `openai/gpt-x`; no key is sent with that request). `--price MODEL=IN,OUT` gives USD per 1 million input and output tokens, may be repeated, and overrides the list or fills a gap.
 
-A direct model with no known price is refused, with exit code 2, rather than run without a cap. `--estimate` shows it as "no price known". Local models need no price.
+A direct model with no known price is refused with exit code 2, because the budget could not cap it. `--estimate` shows it as "no price known". Local models need no price.
 
 `--budget` works the same for every provider. The exact rule is in [Methodology](methodology.md#budget-ceilings).
 

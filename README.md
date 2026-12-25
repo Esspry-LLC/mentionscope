@@ -92,11 +92,11 @@ flowchart LR
     D --> A
 ```
 
-1. **Check the site.** `mentionscope scan acme.com` and `mentionscope pages acme.com --limit 10` are free and need no key.
-2. **Write the questions buyers ask.** `mentionscope questions --service "emergency plumber" --place Boston --out q.txt`
-3. **Measure.** `mentionscope visibility --brand "Acme Plumbing" --domain acme.com --questions q.txt --estimate` prices the run without a key. Then run it with `--runs 3 --budget 3 --out before.jsonl`.
-4. **Fix** what you control with `mentionscope fix`.
-5. **Measure again and compare.** `mentionscope visibility --brand "Acme Plumbing" --out after.jsonl --compare before.jsonl` labels each change "real change (p<0.05)" or "within noise".
+1. Check the site. `mentionscope scan acme.com` and `mentionscope pages acme.com --limit 10` are free and need no key.
+2. Write the questions buyers ask. `mentionscope questions --service "emergency plumber" --place Boston --out q.txt`
+3. Measure. `mentionscope visibility --brand "Acme Plumbing" --domain acme.com --questions q.txt --estimate` prices the run without a key. Then run it with `--runs 3 --budget 3 --out before.jsonl`.
+4. Fix what you control with `mentionscope fix`.
+5. Measure again and compare. `mentionscope visibility --brand "Acme Plumbing" --out after.jsonl --compare before.jsonl` labels each change "real change (p<0.05)" or "within noise".
 
 [Getting started](docs/getting-started.md) walks through all five steps with the options that matter.
 
