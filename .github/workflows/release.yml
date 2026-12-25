@@ -15,6 +15,11 @@ on:
         description: "Tag to release, for example v0.5.0. Must match the version in pyproject.toml."
         required: true
         type: string
+      publish-pypi:
+        description: "Also publish to PyPI (needs the trusted publisher). Off: GitHub Release only."
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   contents: read
@@ -93,6 +98,7 @@ jobs:
 
   publish:
     needs: build
+    if: ${{ inputs.publish-pypi }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:

@@ -90,7 +90,7 @@ For maintainers.
 2. Set the version everywhere it lives: `mentionscope/__init__.py`, `pyproject.toml`, `plugin.json`, `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json`, `gemini-extension.json`, `server.json` (twice) and `CITATION.cff` (also `date-released`). A test fails when they disagree.
 3. Run `python scripts/gen_docs.py`, then all the checks above. Update the version in `examples/github-action.yml` and `docs/ci.md`.
 4. Commit, tag `vX.Y.Z` and push the tag.
-5. Run the "Release to PyPI" workflow from the Actions tab with that tag. It checks that the tag matches the package version, tests, builds once, attests the build provenance, attaches the wheel and sdist to the GitHub Release (creating it from the changelog section if needed) and publishes to PyPI through trusted publishing. PyPI must list this repository as a trusted publisher first.
+5. Run the "Release to PyPI" workflow from the Actions tab with that tag. It checks that the tag matches the package version, tests, builds once, attests the build provenance, attaches the wheel and sdist to the GitHub Release (creating it from the changelog section if needed) and publishes to PyPI through trusted publishing. PyPI must list this repository as a trusted publisher first. Until it does, run the workflow with `publish-pypi` unticked to make only the GitHub Release.
 6. After the package is on PyPI, run "Publish to MCP Registry".
 
 ## Reporting a security issue
