@@ -335,6 +335,8 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
     """urllib copies a request's headers to the redirect target, even on another host. Following nothing means a
     key cannot reach a host the provider's own URL did not name."""
 
+    http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302  # Python 3.10 has no handler for 308
+
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         try:
             host = urlsplit(urljoin(req.full_url, newurl)).hostname or "an unknown host"
