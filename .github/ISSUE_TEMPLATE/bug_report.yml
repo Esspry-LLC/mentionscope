@@ -15,11 +15,13 @@ body:
       label: What happened, and what you expected
     validations:
       required: true
-  - type: input
+  - type: textarea
     id: env
     attributes:
-      label: mentionscope version, Python version, OS
-      placeholder: mentionscope 0.5.0, Python 3.12, Windows 11
+      label: Output of `mentionscope doctor`
+      description: It prints the version, Python version and which key variables are set, by name only, never the value.
+      render: text
+      placeholder: mentionscope 0.5.0 / Python 3.12 on Windows
     validations:
       required: true
   - type: markdown

@@ -2,6 +2,8 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
 ## [0.5.0] - 2026-12-25
 
 Release gate for CI, a GitHub Action, a doctor command, a docs folder, and the project tooling around them.

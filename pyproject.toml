@@ -83,3 +83,12 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 no_implicit_optional = true
 
+
+[tool.coverage.run]
+source = ["mentionscope"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 0
+show_missing = true
+skip_covered = false
