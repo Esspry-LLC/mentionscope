@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import sys
 import urllib.error
 import urllib.request
 from email.message import Message
@@ -181,7 +182,7 @@ def check_model(model: str):
 
 def env_value(name):
     k = os.environ.get(name)
-    if k or os.name != "nt":
+    if k or sys.platform != "win32":  # sys.platform so type checkers on Linux skip winreg
         return k or None
     try:  # Windows: a key set with setx lives in the user environment
         import winreg

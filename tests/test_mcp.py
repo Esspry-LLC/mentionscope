@@ -464,7 +464,8 @@ class PathsStayInsideTheFolder(unittest.TestCase):
             with self.subTest(bad):
                 r = call(self.srv, "fix", {"facts": self.facts, "out_dir": bad})
                 self.assertTrue(r["isError"])
-                self.assertIn("outside the server's working folder", text(r))
+                # On POSIX "..\\escape" is one odd file name, not a parent step: either refusal is right.
+                self.assertTrue("outside the server's working folder" in text(r) or "'..' segment" in text(r), text(r))
                 self.assertNotIn("Traceback", text(r))
         self.assertEqual(os.listdir(self.outside), [])
         self.assertEqual(os.listdir(self.dir), [])
