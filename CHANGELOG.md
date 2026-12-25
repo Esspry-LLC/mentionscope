@@ -18,6 +18,9 @@ Release gate for CI, a GitHub Action, a doctor command, a docs folder, and the p
 - `py.typed`: the package is typed and says so. Classifiers for Python 3.10 to 3.14, `Typing :: Typed`, and a Documentation URL.
 - Development tooling: ruff (lint and format), mypy with `check_untyped_defs`, coverage with a floor, a `dev` dependency group and a pre-commit configuration. CI has new lint and coverage jobs next to the seven test jobs.
 - CodeQL (Python and Actions, on push, pull request and weekly) and Dependabot for GitHub Actions.
+- MCP `scan` and `pages` refuse private and local targets by default: loopback, private ranges, link-local (including the 169.254.169.254 metadata address), shared, multicast and reserved addresses. Every address a name resolves to is checked, and again at every redirect. `MENTIONSCOPE_MCP_ALLOW_PRIVATE=1` in the server's environment turns the check off; the command line is not restricted. DNS rebinding is not covered, which SECURITY.md says.
+- The `fail-job` action input (default `true`). The action's `passed` output is false whenever mentionscope exited nonzero or a threshold failed, and the job is failed in a last step so the outputs are still written.
+- `scan --fail-under` prints one stderr line for each site that could not be reached.
 
 ### Changed
 - MCP: every tool has a title and the four annotations with exact values. `fix` is now marked destructive (it replaces files when `overwrite=true`). Tool and argument descriptions are more specific. Both protocol versions behave as before.
@@ -27,6 +30,11 @@ Release gate for CI, a GitHub Action, a doctor command, a docs folder, and the p
 - Each command builds its parser in a `build_parser()` function, so the docs can read the real options.
 
 ### Fixed
+- A site behind a bot wall was also scored on schema; on-page checks are now skipped for walled pages, as the docs say.
+- `doctor` no longer exits 2 on a malformed `MENTIONSCOPE_LOCAL_URL` (it prints "invalid URL" and finishes), and it strips `user:pass@` from the URL before probing.
+- MCP: `visibility_report` requires a `.jsonl` results file like `out` does, and a path outside the working folder now says so instead of mentioning `..`.
+- The sdist carries the files the tests read, so the suite passes from an extracted sdist.
+- Docs: a question that names the brand is sent word for word, and `questions --brand` adds the brand to review and comparison questions. The docs said the brand was never sent. `docs/scoring.md` now says the `schema_present` and `llms_txt` weights are our judgment, not measured effects.
 - Type findings from mypy, none of which changed behaviour: implicit `Optional` defaults, unannotated containers, and an `HTTPError` built with a plain dict for headers.
 
 ## [0.4.0] - 2026-12-24
