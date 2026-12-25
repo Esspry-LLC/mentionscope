@@ -1,0 +1,68 @@
+name: Action self-test
+
+# Runs the composite action in this repository (uses: ./) against a public page,
+# on every push and pull request, so a change that breaks the action shows up before a release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-self-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  run:
+    name: uses ./ on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan and audit example.com
+        id: geo
+        uses: ./
+        with:
+          domains: example.com
+          pages-limit: "3"
+          fail-under-scan: "0"
+          fail-under-pages: "0"
+
+      - name: Outputs are set
+        shell: bash
+        env:
+          SCAN: ${{ steps.geo.outputs.scan-score }}
+          PAGES: ${{ steps.geo.outputs.pages-score }}
+          AVERAGE: ${{ steps.geo.outputs.pages-average }}
+          PASSED: ${{ steps.geo.outputs.passed }}
+        run: |
+          echo "scan-score=$SCAN pages-score=$PAGES pages-average=$AVERAGE passed=$PASSED"
+          [[ "$SCAN" =~ ^[0-9]+$ ]]
+          [[ "$PAGES" =~ ^[0-9]+$ ]]
+          [[ "$AVERAGE" =~ ^[0-9]+(\.[0-9]+)?$ ]]
+          [[ "$PASSED" == true ]]
+
+      - name: A threshold above the score fails the job
+        id: strict
+        continue-on-error: true
+        uses: ./
+        with:
+          domains: example.com
+          run: scan
+          fail-under-scan: "100"
+
+      - name: The strict run failed
+        shell: bash
+        env:
+          OUTCOME: ${{ steps.strict.outcome }}
+        run: |
+          echo "outcome=$OUTCOME"
+          [[ "$OUTCOME" == failure ]]

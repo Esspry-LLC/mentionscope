@@ -1,0 +1,112 @@
+name: mentionscope GEO check
+description: >-
+  Check AI-crawler access and page citability for your site on every deploy. No API key, no paid calls:
+  it reads your public pages and scores them from 0 to 100.
+author: ESSPRY LLC
+
+branding:
+  icon: search
+  color: blue
+
+inputs:
+  domains:
+    description: One or more domains or URLs to check, separated by spaces, commas or new lines.
+    required: true
+  run:
+    description: "What to run: scan (AI-crawler access), pages (page citability) or both."
+    required: false
+    default: both
+  pages-limit:
+    description: Pages to audit per domain, 1 to 50.
+    required: false
+    default: "10"
+  fail-under-scan:
+    description: Fail the job when any domain's readiness score is below this number (0 to 100). 0 never fails on score.
+    required: false
+    default: "0"
+  fail-under-pages:
+    description: Fail the job when any audited page scores below this number (0 to 100). 0 never fails on score.
+    required: false
+    default: "0"
+  python-version:
+    description: Python used to run mentionscope (3.10 or newer).
+    required: false
+    default: "3.12"
+
+outputs:
+  scan-score:
+    description: Lowest readiness score (0-100) across the scanned domains. Empty when scan did not run.
+    value: ${{ steps.check.outputs.scan-score }}
+  pages-score:
+    description: Lowest page score (0-100) across all audited pages. Empty when pages did not run.
+    value: ${{ steps.check.outputs.pages-score }}
+  pages-average:
+    description: Mean of the per-domain average page scores. Empty when pages did not run.
+    value: ${{ steps.check.outputs.pages-average }}
+  passed:
+    description: "true when every threshold was met, otherwise false."
+    value: ${{ steps.check.outputs.passed }}
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install mentionscope from this action
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+      run: python -m pip install --disable-pip-version-check --quiet "$ACTION_PATH"
+
+    - name: Check
+      id: check
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        INPUT_DOMAINS: ${{ inputs.domains }}
+        INPUT_RUN: ${{ inputs.run }}
+        INPUT_PAGES_LIMIT: ${{ inputs.pages-limit }}
+        INPUT_FAIL_SCAN: ${{ inputs.fail-under-scan }}
+        INPUT_FAIL_PAGES: ${{ inputs.fail-under-pages }}
+      run: |
+        set -u
+        number() { [[ "$2" =~ ^[0-9]+$ ]] && (( 10#$2 >= $3 && 10#$2 <= 100 )) || { echo "::error::$1 must be a whole number from $3 to 100 (got '$2')"; exit 2; }; }
+        number fail-under-scan "$INPUT_FAIL_SCAN" 0
+        number fail-under-pages "$INPUT_FAIL_PAGES" 0
+        number pages-limit "$INPUT_PAGES_LIMIT" 1
+        (( 10#$INPUT_PAGES_LIMIT <= 50 )) || { echo "::error::pages-limit must be 50 or less"; exit 2; }
+        case "$INPUT_RUN" in scan|pages|both) ;; *) echo "::error::run must be scan, pages or both (got '$INPUT_RUN')"; exit 2 ;; esac
+
+        read -r -a DOMAINS <<< "$(printf '%s' "$INPUT_DOMAINS" | tr ',\n\r\t' '    ')"
+        if (( ${#DOMAINS[@]} == 0 )); then echo "::error::domains is empty"; exit 2; fi
+        for d in "${DOMAINS[@]}"; do
+          [[ "$d" == -* ]] && { echo "::error::'$d' is not a domain or URL"; exit 2; }
+        done
+
+        work="$RUNNER_TEMP/mentionscope-action"
+        mkdir -p "$work"
+        status=0
+        report=(python "$ACTION_PATH/scripts/action_report.py" --summary "$GITHUB_STEP_SUMMARY" --output "$GITHUB_OUTPUT"
+                --fail-under-scan "$INPUT_FAIL_SCAN" --fail-under-pages "$INPUT_FAIL_PAGES")
+
+        if [[ "$INPUT_RUN" != pages ]]; then
+          mentionscope scan --format json --fail-under "$INPUT_FAIL_SCAN" -- "${DOMAINS[@]}" > "$work/scan.json" || status=$?
+          report+=(--scan "$work/scan.json")
+        fi
+        if [[ "$INPUT_RUN" != scan ]]; then
+          files=()
+          i=0
+          for d in "${DOMAINS[@]}"; do
+            i=$((i + 1))
+            mentionscope pages --limit "$INPUT_PAGES_LIMIT" --format json --fail-under "$INPUT_FAIL_PAGES" -- "$d" > "$work/pages-$i.json" || status=$?
+            files+=("$work/pages-$i.json")
+          done
+          report+=(--pages "${files[@]}" --page-domains "${DOMAINS[@]}")
+        fi
+
+        # The report script applies the same thresholds to the JSON and writes the summary and outputs.
+        "${report[@]}" || status=1
+        exit "$status"
