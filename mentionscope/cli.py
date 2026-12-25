@@ -5,7 +5,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 
 from .scanner import MAX_BYTES, scan
-from .textio import positive_int, read_text, utf8_stdio
+from .textio import positive_int, read_text, score_threshold, utf8_stdio
 
 COMMANDS = ("scan", "pages", "questions", "visibility", "fix", "mcp")
 
@@ -48,7 +48,10 @@ def _md(r):
     return "\n".join(lines)
 
 
-def scan_main(argv):
+FAIL_UNDER_HELP = "exit 1 when {what} is below N (0-100). Default: no threshold. Output is still printed in full"
+
+
+def build_scan_parser():
     ap = argparse.ArgumentParser(
         prog="mentionscope scan",
         description="Check how ready a site is for AI search crawlers (ChatGPT, Perplexity, AI Overviews).",
@@ -57,6 +60,17 @@ def scan_main(argv):
     ap.add_argument("--file", action="store_true", help="treat the first argument as a file, one domain per line")
     ap.add_argument("--format", choices=["table", "json", "csv", "md"], default="table")
     ap.add_argument("--workers", type=positive_int, default=8)
+    ap.add_argument(
+        "--fail-under",
+        type=score_threshold,
+        metavar="N",
+        help=FAIL_UNDER_HELP.format(what="any site's readiness score"),
+    )
+    return ap
+
+
+def scan_main(argv):
+    ap = build_scan_parser()
     a = ap.parse_args(argv)
 
     if a.file:
@@ -97,7 +111,16 @@ def scan_main(argv):
                     print(f"         - {f.id}: {f.detail}")
     # 1 when no target could be read at all, so scripts can tell; 0 when at least one was read
     tried = [r for r in reps if r.http != "invalid input"]
-    return 1 if tried and all(r.unreachable for r in tried) else 0
+    code = 1 if tried and all(r.unreachable for r in tried) else 0
+    # --fail-under: any site below the threshold fails the run (an unreachable site has readiness 0)
+    if a.fail_under is not None:
+        low = [r for r in reps if r.readiness < a.fail_under]
+        for r in sorted(low, key=lambda r: r.readiness):
+            print(
+                f"mentionscope: {r.domain} scored {r.readiness}/100, below --fail-under {a.fail_under}", file=sys.stderr
+            )
+        code = 1 if low else code
+    return code
 
 
 def _dispatch(argv):

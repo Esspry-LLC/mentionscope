@@ -29,6 +29,17 @@ def utf8_stdio():
             pass
 
 
+def score_threshold(v: str) -> int:
+    """argparse type for --fail-under: a whole number from 0 to 100."""
+    try:
+        n = int(v)
+    except ValueError:
+        raise argparse.ArgumentTypeError("must be a whole number from 0 to 100") from None
+    if not 0 <= n <= 100:
+        raise argparse.ArgumentTypeError("must be a whole number from 0 to 100")
+    return n
+
+
 def positive_int(v: str) -> int:
     n = int(v)
     if n < 1:

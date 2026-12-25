@@ -142,7 +142,7 @@ def build(services, places=("",), lang="en", intents=None, brand="", competitors
     return out
 
 
-def main(argv=None):
+def build_parser():
     import argparse
 
     ap = argparse.ArgumentParser(
@@ -173,6 +173,11 @@ def main(argv=None):
         help="limit to some intents",
     )
     ap.add_argument("--out", help="write to this file (UTF-8) instead of the screen")
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
     qs = build(a.service, a.place or [""], a.lang, a.intent, a.brand, a.competitor, a.problem, a.audience)
     if a.out:

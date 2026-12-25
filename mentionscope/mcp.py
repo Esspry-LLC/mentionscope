@@ -816,7 +816,7 @@ def serve(stdin, stdout, server=None, grace=5.0):
     return 0
 
 
-def main(argv=None):
+def build_parser():
     import argparse
 
     ap = argparse.ArgumentParser(
@@ -824,6 +824,11 @@ def main(argv=None):
         description="Run mentionscope as an MCP server over stdio (JSON-RPC, one message per line). "
         "Keys come from environment variables only.",
     )
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     ap.parse_args(argv)
     stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace", newline="\n")
     stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="\n", write_through=True)

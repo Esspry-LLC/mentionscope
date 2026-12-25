@@ -1183,7 +1183,7 @@ def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None, ext
     )
 
 
-def main(argv=None):
+def build_parser():
     import argparse
 
     from .textio import positive_int
@@ -1234,6 +1234,11 @@ def main(argv=None):
     ap.add_argument("--json", metavar="PATH", help="also write the summary (or the comparison) as JSON")
     ap.add_argument("--estimate", action="store_true", help="print the expected cost and exit (no key needed)")
     ap.add_argument("--report", action="store_true", help="only print the report from --out")
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
 
     brand = Brand(a.brand, a.alias, a.domain)

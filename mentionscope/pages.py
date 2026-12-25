@@ -772,16 +772,19 @@ def render_md(r):
     return "\n".join(L)
 
 
-def main(argv=None):
+def _limit_type(v):
     import argparse
 
-    from .textio import positive_int
+    n = int(v)
+    if not 1 <= n <= 50:
+        raise argparse.ArgumentTypeError("must be between 1 and 50")
+    return n
 
-    def limit_type(v):
-        n = int(v)
-        if not 1 <= n <= 50:
-            raise argparse.ArgumentTypeError("must be between 1 and 50")
-        return n
+
+def build_parser():
+    import argparse
+
+    from .textio import positive_int, score_threshold
 
     ap = argparse.ArgumentParser(
         prog="mentionscope pages",
@@ -789,10 +792,20 @@ def main(argv=None):
         "statistics, sources, quotations, dates, authors, schema).",
     )
     ap.add_argument("target", help="domain or URL, e.g. acme.com")
-    ap.add_argument("--limit", type=limit_type, default=10, help="pages to audit, 1-50 (default 10)")
+    ap.add_argument("--limit", type=_limit_type, default=10, help="pages to audit, 1-50 (default 10)")
     ap.add_argument("--format", choices=["table", "json", "md"], default="table")
     ap.add_argument("--workers", type=positive_int, default=4, help="parallel fetches (default 4; be polite)")
-    a = ap.parse_args(argv)
+    ap.add_argument(
+        "--fail-under",
+        type=score_threshold,
+        metavar="N",
+        help="exit 1 when any scored page is below N (0-100). Default: no threshold. Output is still printed in full",
+    )
+    return ap
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
     try:
         r = audit(a.target, a.limit, a.workers)
     except ValueError as e:
@@ -805,7 +818,17 @@ def main(argv=None):
         if a.format == "md"
         else render_table(r)
     )
-    return 0 if r["pages"] else 1
+    code = 0 if r["pages"] else 1
+    # --fail-under: any scored page below the threshold fails the run
+    if a.fail_under is not None:
+        low = [p for p in r["pages"] if p["score"] < a.fail_under]
+        for p in sorted(low, key=lambda p: p["score"]):
+            print(
+                f"mentionscope: {readable_url(p['url'])} scored {p['score']}/100, below --fail-under {a.fail_under}",
+                file=sys.stderr,
+            )
+        code = 1 if low else code
+    return code
 
 
 if __name__ == "__main__":

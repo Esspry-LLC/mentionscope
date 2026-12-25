@@ -257,7 +257,7 @@ def write_all(facts_path, out_dir):
     return sorted(FIX_FILES)
 
 
-def main(argv=None):
+def build_parser():
     import argparse
 
     ap = argparse.ArgumentParser(
@@ -267,6 +267,11 @@ def main(argv=None):
     ap.add_argument("facts", nargs="?", help="facts.json; run 'mentionscope fix --example' to print a filled-in one")
     ap.add_argument("--example", action="store_true", help="print an example facts file and exit")
     ap.add_argument("--out", default="geo-fixes", help="output folder (default geo-fixes)")
+    return ap
+
+
+def main(argv=None):
+    ap = build_parser()
     a = ap.parse_args(argv)
     if a.example:
         print(example_facts(), end="")
