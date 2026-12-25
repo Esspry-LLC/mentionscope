@@ -361,7 +361,7 @@ class Idn(unittest.TestCase):
     def test_scan_shows_the_readable_name_and_asks_for_punycode(self):
         asked = []
 
-        def fake_fetch(url):
+        def fake_fetch(url, guard=None):
             asked.append(url)
             return 200, url, "<html lang=en><head><title>Bücher Shop</title></head><body><h1>x</h1></body></html>"
 

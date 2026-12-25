@@ -54,9 +54,12 @@ dev = [
 packages = ["mentionscope"]   # includes mentionscope/py.typed and mentionscope/data/facts.example.json
 
 [tool.hatch.build.targets.sdist]
-include = ["/mentionscope", "/tests", "/skills", "/examples", "/README.md", "/LICENSE", "/CHANGELOG.md",
-           "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/PRIVACY.md", "/pyproject.toml",
-           "/docs", "/schemas", "/scripts"]
+# The tests read the repo's docs, manifests and workflows, so the sdist carries those too and the suite runs from it.
+include = ["/mentionscope", "/tests", "/skills", "/examples", "/docs", "/schemas", "/scripts", "/.github", "/.agents",
+           "/.claude-plugin", "/.gitattributes", "/.pre-commit-config.yaml", "/action.yml", "/plugin.json",
+           "/gemini-extension.json", "/server.json", "/GEMINI.md", "/README.md", "/LICENSE", "/CHANGELOG.md",
+           "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/PRIVACY.md", "/ROADMAP.md", "/SUPPORT.md",
+           "/CITATION.cff", "/pyproject.toml"]
 
 [tool.ruff]
 target-version = "py310"
