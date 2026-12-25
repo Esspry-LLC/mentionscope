@@ -793,7 +793,12 @@ def build_parser():
     )
     ap.add_argument("target", help="domain or URL, e.g. acme.com")
     ap.add_argument("--limit", type=_limit_type, default=10, help="pages to audit, 1-50 (default 10)")
-    ap.add_argument("--format", choices=["table", "json", "md"], default="table")
+    ap.add_argument(
+        "--format",
+        choices=["table", "json", "md"],
+        default="table",
+        help="output format; json has every raw measurement, md is a report you can send as is",
+    )
     ap.add_argument("--workers", type=positive_int, default=4, help="parallel fetches (default 4; be polite)")
     ap.add_argument(
         "--fail-under",

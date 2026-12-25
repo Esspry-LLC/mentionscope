@@ -165,7 +165,7 @@ def build_parser():
         default=[],
         help='a narrow buyer group, e.g. "restaurants" (repeatable); narrow questions are easier to win',
     )
-    ap.add_argument("--lang", choices=sorted(TEMPLATES), default="en")
+    ap.add_argument("--lang", choices=sorted(TEMPLATES), default="en", help="question language")
     ap.add_argument(
         "--intent",
         action="append",

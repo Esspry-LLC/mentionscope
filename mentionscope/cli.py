@@ -61,8 +61,13 @@ def build_scan_parser():
     )
     ap.add_argument("target", nargs="+", help="domain(s), or with --file a text file of domains")
     ap.add_argument("--file", action="store_true", help="treat the first argument as a file, one domain per line")
-    ap.add_argument("--format", choices=["table", "json", "csv", "md"], default="table")
-    ap.add_argument("--workers", type=positive_int, default=8)
+    ap.add_argument(
+        "--format",
+        choices=["table", "json", "csv", "md"],
+        default="table",
+        help="output format; json carries every check, csv one line per site, md a report to share",
+    )
+    ap.add_argument("--workers", type=positive_int, default=8, help="sites scanned in parallel")
     ap.add_argument(
         "--fail-under",
         type=score_threshold,

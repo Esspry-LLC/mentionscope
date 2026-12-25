@@ -1224,7 +1224,12 @@ def build_parser():
         help="live mode: the model that extracts names from each answer, e.g. openrouter:deepseek/deepseek-v4.1-flash-1214. "
         "Default: the answering model itself for a direct provider, so answer text goes only to providers you named",
     )
-    ap.add_argument("--workers", type=positive_int, default=6)
+    ap.add_argument(
+        "--workers",
+        type=positive_int,
+        default=6,
+        help="calls in flight at once; the budget check counts every call in flight",
+    )
     ap.add_argument(
         "--runs",
         type=positive_int,

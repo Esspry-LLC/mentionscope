@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Esspry-LLC/mentionscope/main/schemas/visibility-record.schema.json",
+  "title": "mentionscope visibility record",
+  "description": "One line of a visibility results file (.jsonl): one answer from one model to one question. Fields marked optional appear only in the cases described. Unknown extra fields may appear in later minor versions; readers should ignore them.",
+  "type": "object",
+  "required": [
+    "model",
+    "mode",
+    "question",
+    "brand",
+    "run",
+    "t",
+    "cost"
+  ],
+  "properties": {
+    "model": {
+      "type": "string",
+      "description": "Model id as stored: a bare OpenRouter id, or provider:model for a direct provider."
+    },
+    "provider": {
+      "type": "string",
+      "description": "openrouter, openai, anthropic, gemini, perplexity, xai, deepseek, groq, mistral or local. Files from before 0.4.0 have no provider; read those as openrouter."
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "list",
+        "live"
+      ]
+    },
+    "question": {
+      "type": "string"
+    },
+    "brand": {
+      "type": "string",
+      "description": "The brand the run was started for. Answers do not depend on the brand, so a file can be reported for any brand."
+    },
+    "run": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "0-based repeat number (--runs). Files from before 0.3.0 have no run; read those as 0."
+    },
+    "t": {
+      "type": "integer",
+      "description": "Unix time in seconds when the call started."
+    },
+    "cost": {
+      "type": "number",
+      "minimum": 0,
+      "description": "USD for this record, from the API's reported cost or tokens times price."
+    },
+    "cost_unknown": {
+      "type": "boolean",
+      "description": "Present and true when a call reported no cost; cost then undercounts."
+    },
+    "answer": {
+      "type": "string",
+      "description": "The model's full text answer. Absent when error is set."
+    },
+    "names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Brands the answer recommends, best first, at most 10. Empty when none."
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "URLs the model read or cited (live mode). Empty in list mode."
+    },
+    "unparsed": {
+      "type": "boolean",
+      "description": "True when a list-mode answer was not the requested JSON; such records are left out of rates."
+    },
+    "rank": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 1,
+      "description": "Rank of the run's brand: 1 is first. null when not named. Reports recompute this for the brand being reported."
+    },
+    "domain_cited": {
+      "type": "boolean",
+      "description": "True when a source URL belongs to the brand's domain."
+    },
+    "error": {
+      "type": "string",
+      "description": "Why the call failed, for example HTTP 429 or empty answer. Records with an error are not counted and are asked again on resume."
+    },
+    "error_detail": {
+      "type": "string",
+      "description": "With error unreachable: which local server could not be reached."
+    },
+    "extract_error": {
+      "type": "string",
+      "description": "Live mode: the name-extraction step failed. The answer is kept and the brand is found by text matching."
+    }
+  },
+  "additionalProperties": true
+}

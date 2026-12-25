@@ -1,0 +1,243 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/Esspry-LLC/mentionscope/main/schemas/visibility-compare.schema.json",
+  "title": "mentionscope visibility comparison",
+  "description": "The JSON written by `mentionscope visibility --compare BEFORE.jsonl --json PATH` and returned by the MCP tool compare. Only model, mode and question pairs present in both runs are counted. When the runs share no pair, only brand, pairs and unbranded_pairs are present.",
+  "type": "object",
+  "required": [
+    "brand",
+    "pairs",
+    "unbranded_pairs"
+  ],
+  "$defs": {
+    "rate": {
+      "type": "object",
+      "description": "A mention rate over n samples with its Wilson 95% interval. rate, ci_low and ci_high are fractions from 0 to 1, or null when n is 0. mean_position is the average rank when named, or null when never named.",
+      "required": [
+        "k",
+        "n",
+        "rate",
+        "ci_low",
+        "ci_high",
+        "mean_position"
+      ],
+      "properties": {
+        "k": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples that name the brand."
+        },
+        "n": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Samples counted."
+        },
+        "rate": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ci_low": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "ci_high": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1
+        },
+        "mean_position": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 1
+        }
+      },
+      "additionalProperties": false
+    },
+    "tiers": {
+      "type": "object",
+      "description": "Counts by tier: top3 (best rank 1-3), mentioned (named below 3), absent. A tier with a count of 0 may be missing.",
+      "properties": {
+        "top3": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "mentioned": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "absent": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "delta": {
+      "type": "object",
+      "required": [
+        "before",
+        "after",
+        "change_points",
+        "p_value",
+        "verdict"
+      ],
+      "properties": {
+        "before": {
+          "$ref": "#/$defs/rate"
+        },
+        "after": {
+          "$ref": "#/$defs/rate"
+        },
+        "change_points": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "After minus before, in percentage points."
+        },
+        "p_value": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Two-sided pooled two-proportion z-test."
+        },
+        "verdict": {
+          "type": "string",
+          "enum": [
+            "real change (p<0.05)",
+            "within noise",
+            "no data"
+          ]
+        }
+      }
+    }
+  },
+  "properties": {
+    "brand": {
+      "type": "string"
+    },
+    "pairs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Model + mode + question pairs in both runs."
+    },
+    "unbranded_pairs": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Of those, pairs whose question does not name the brand."
+    },
+    "tiers": {
+      "type": "object",
+      "required": [
+        "before",
+        "after"
+      ],
+      "properties": {
+        "before": {
+          "$ref": "#/$defs/tiers"
+        },
+        "after": {
+          "$ref": "#/$defs/tiers"
+        }
+      },
+      "description": "Counts over unbranded pairs, each pair at its best result across repeats."
+    },
+    "gained": {
+      "type": "array",
+      "description": "Pairs not named before and named after.",
+      "items": {
+        "type": "object",
+        "required": [
+          "model",
+          "mode",
+          "question",
+          "rank"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "rank": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    "lost": {
+      "type": "array",
+      "description": "Pairs named before and not named after.",
+      "items": {
+        "type": "object",
+        "required": [
+          "model",
+          "mode",
+          "question"
+        ],
+        "properties": {
+          "model": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "headline": {
+      "$ref": "#/$defs/delta",
+      "description": "All models pooled, unbranded questions."
+    },
+    "models": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/delta"
+      },
+      "description": "Per model."
+    },
+    "runs": {
+      "type": "object",
+      "required": [
+        "before",
+        "after"
+      ],
+      "properties": {
+        "before": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "after": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "description": "Most repeats per pair on each side."
+    }
+  },
+  "additionalProperties": true
+}
