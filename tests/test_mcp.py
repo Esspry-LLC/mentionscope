@@ -152,7 +152,7 @@ class Protocol(unittest.TestCase):
             self.assertGreater(len(t["description"]), 40)
             self.assertTrue(t["title"])
             ann = t["annotations"]
-            self.assertIs(ann["destructiveHint"], False)
+            self.assertEqual(ann["title"], t["title"])
             self.assertIn(ann["readOnlyHint"], (True, False))
             self.assertIn(ann["openWorldHint"], (True, False))
             json.dumps(t)
@@ -170,6 +170,50 @@ class Protocol(unittest.TestCase):
         )
         for t in tools:  # keys never travel as arguments
             self.assertFalse([k for k in t["inputSchema"]["properties"] if "key" in k.lower() or "token" in k.lower()])
+
+
+class Annotations(unittest.TestCase):
+    """The hints clients use to decide what needs a confirmation: each tool has exactly these four values."""
+
+    #            readOnly destructive idempotent openWorld
+    EXPECTED = {
+        "scan": (True, False, True, True),  # GETs the named site
+        "pages": (True, False, True, True),
+        "questions": (True, False, True, False),  # pure computation
+        "fix": (False, True, True, False),  # writes files; overwrite=true replaces existing ones
+        "estimate": (True, False, True, True),  # downloads OpenRouter's public price list
+        "visibility_start": (False, False, False, True),  # spends money; each call starts a new job
+        "visibility_status": (True, False, True, False),
+        "visibility_report": (True, False, True, False),
+        "compare": (True, False, True, False),
+    }
+
+    def test_every_tool_has_the_expected_hints(self):
+        self.assertEqual(set(self.EXPECTED), {t["name"] for t in mcp.TOOLS})
+        for t in mcp.TOOLS:
+            a = t["annotations"]
+            got = (a["readOnlyHint"], a["destructiveHint"], a["idempotentHint"], a["openWorldHint"])
+            self.assertEqual(got, self.EXPECTED[t["name"]], t["name"])
+            self.assertEqual(set(a), {"title", "readOnlyHint", "destructiveHint", "idempotentHint", "openWorldHint"})
+
+    def test_read_only_tools_are_never_marked_destructive(self):
+        for t in mcp.TOOLS:
+            if t["annotations"]["readOnlyHint"]:
+                self.assertFalse(t["annotations"]["destructiveHint"], t["name"])
+
+    def test_every_argument_is_described(self):
+        for t in mcp.TOOLS:
+            for name, schema in t["inputSchema"]["properties"].items():
+                self.assertTrue(schema.get("description"), f"{t['name']}.{name} has no description")
+
+    def test_hints_reach_the_client_in_both_protocol_eras(self):
+        legacy = mcp.Server().handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
+        modern = mcp.Server().handle({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {"_meta": META}})
+        for resp in (legacy, modern):
+            tools = {t["name"]: t for t in resp["result"]["tools"]}
+            self.assertFalse(tools["visibility_start"]["annotations"]["readOnlyHint"])
+            self.assertTrue(tools["visibility_start"]["annotations"]["openWorldHint"])
+            self.assertTrue(tools["fix"]["annotations"]["destructiveHint"])
 
 
 class Tools(unittest.TestCase):

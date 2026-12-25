@@ -151,11 +151,12 @@ BRANDING = {
 }
 
 
-def _ann(title, read_only, open_world, idempotent=True):
+def _ann(title, read_only, open_world, idempotent=True, destructive=False):
+    """MCP tool annotations. destructiveHint only means something when readOnlyHint is false."""
     return {
         "title": title,
         "readOnlyHint": read_only,
-        "destructiveHint": False,
+        "destructiveHint": destructive,
         "idempotentHint": idempotent,
         "openWorldHint": open_world,
     }
@@ -166,17 +167,19 @@ TOOLS = [
         "name": "scan",
         "title": "Scan a site for AI-crawler readiness",
         "description": "Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: "
-        "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Makes plain GET requests to the "
-        "site you name. Free; needs no key. Returns a readiness score 0-100 and the failed checks.",
+        "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Sends three GET requests to the "
+        "site you name (homepage, /llms.txt, /robots.txt). Free; needs no key. Returns readiness 0-100 (higher is "
+        "better), the HTTP status and every check with its pass or fail and a detail.",
         "inputSchema": _obj({"target": {**STR, "description": "Domain or URL, e.g. acme.com"}}, ["target"]),
         "annotations": _ann("Scan a site for AI-crawler readiness", True, True),
     },
     {
         "name": "pages",
         "title": "Audit how citable a site's pages are",
-        "description": "Read up to `limit` pages of a site (from its sitemap) and score how easy each is for an AI answer to quote: "
-        "direct opening answer, question headings, sources, dates, authorship, schema. Plain GET requests to the "
-        "site you name, can take 30 seconds or more on big sites. Free; needs no key.",
+        "description": "Read up to `limit` pages of a site (found through its sitemap) and score each 0-100 on how easy it is "
+        "for an AI answer to quote: direct opening answer, question headings, sources, dates, authorship, schema. "
+        "Sends GET requests to the site you name and can take 30 seconds or more on big sites. Free; needs no key. "
+        "Returns a markdown audit and JSON with per-page scores, a site summary and a fix list.",
         "inputSchema": _obj(
             {
                 "target": {**STR, "description": "Domain or page URL, e.g. acme.com"},
@@ -195,17 +198,30 @@ TOOLS = [
     {
         "name": "questions",
         "title": "Build buyer questions",
-        "description": "Expand services x places x intents into the plain questions buyers type into AI assistants. "
-        "No network, no files written. Free. Feed the result to estimate and visibility_start.",
+        "description": "Expand services x places x intents into the plain questions buyers type into AI assistants, in "
+        "English or Turkish. Optional brand, competitor, problem and audience inputs add review, comparison, "
+        "how-to and narrow-audience questions. No network, no files written. Free. Returns the question list; "
+        "pass it to estimate and visibility_start.",
         "inputSchema": _obj(
             {
                 "services": {"type": "array", "items": STR, "minItems": 1, "description": "e.g. ['emergency plumber']"},
-                "places": STRS,
-                "brand": {"type": "string"},
-                "competitors": STRS,
-                "problems": STRS,
-                "audiences": STRS,
-                "lang": {"type": "string", "enum": ["en", "tr"], "default": "en"},
+                "places": {
+                    **STRS,
+                    "description": "e.g. ['Boston', 'Cambridge']. Leave out for questions without a place.",
+                },
+                "brand": {
+                    "type": "string",
+                    "description": "Adds review and 'is it reliable' questions for this brand.",
+                },
+                "competitors": {**STRS, "description": "Adds 'X or brand?' comparison questions."},
+                "problems": {**STRS, "description": "The buyer's problem, e.g. ['fix a burst pipe']."},
+                "audiences": {**STRS, "description": "A narrow buyer group, e.g. ['restaurants']."},
+                "lang": {
+                    "type": "string",
+                    "enum": ["en", "tr"],
+                    "default": "en",
+                    "description": "Question language: en or tr.",
+                },
             },
             ["services"],
         ),
@@ -214,9 +230,10 @@ TOOLS = [
     {
         "name": "fix",
         "title": "Write llms.txt, JSON-LD and robots.txt block",
-        "description": "From a facts object (name, url, services, faqs, ...; see the example in the README) write llms.txt, "
-        "schema.html (JSON-LD) and robots-ai.txt into out_dir. Writes three local files; refuses to overwrite "
-        "existing ones unless overwrite=true. Returns the list of files written. Free.",
+        "description": "From a facts object (name and url required; services, faqs and more optional; "
+        "`mentionscope fix --example` prints a full one) write llms.txt, schema.html (JSON-LD) and robots-ai.txt "
+        "into out_dir. Nothing outside the facts is invented. Writes three local files; stops if one already "
+        "exists, and replaces them only with overwrite=true. Free. Returns the absolute paths written.",
         "inputSchema": _obj(
             {
                 "facts": {"type": "object", "description": "The facts: name and url are required."},
@@ -229,18 +246,23 @@ TOOLS = [
                     "description": "Folder to write into (created if missing): a relative path inside the "
                     "server's working folder, no '..'.",
                 },
-                "overwrite": {"type": "boolean", "default": False},
+                "overwrite": {
+                    "type": "boolean",
+                    "default": False,
+                    "description": "Replace llms.txt, schema.html and robots-ai.txt if they exist. Only with the user's OK.",
+                },
             },
             ["out_dir"],
         ),
-        "annotations": _ann("Write llms.txt, JSON-LD and robots.txt block", False, False),
+        "annotations": _ann("Write llms.txt, JSON-LD and robots.txt block", False, False, True, True),
     },
     {
         "name": "estimate",
         "title": "Estimate the cost of a visibility run",
         "description": "Price a visibility run before spending anything: questions x models x runs from OpenRouter's public price "
-        "list (and --price overrides). Free, needs no key. ALWAYS call this and show the user the cost before "
-        "visibility_start.",
+        "list (downloaded from openrouter.ai, no key) and any price overrides. Spends nothing. ALWAYS call this and "
+        "show the user the cost before visibility_start. Returns the total in USD, the cost per model and the "
+        "models with no known price.",
         "inputSchema": _obj(
             {
                 "questions": QUESTIONS,
@@ -250,7 +272,13 @@ TOOLS = [
                     "enum": ["list", "live"],
                     "description": "Default: live for models='live', else list.",
                 },
-                "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1},
+                "runs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 1,
+                    "description": "Ask every model every question this many times. Cost scales with it.",
+                },
                 "price": PRICE,
             },
             ["questions"],
@@ -271,8 +299,18 @@ TOOLS = [
                 "questions": QUESTIONS,
                 **BRANDING,
                 "models": MODELS,
-                "mode": {"type": "string", "enum": ["list", "live"]},
-                "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1},
+                "mode": {
+                    "type": "string",
+                    "enum": ["list", "live"],
+                    "description": "list: models answer from what they know (cheap). live: web search on (dearer). Default: live for models='live', else list.",
+                },
+                "runs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 1,
+                    "description": "Ask every model every question this many times. Cost scales with it.",
+                },
                 "budget_usd": {
                     "type": "number",
                     "minimum": 0.0001,
@@ -303,19 +341,25 @@ TOOLS = [
         "name": "visibility_status",
         "title": "Check a visibility job",
         "description": "Progress of a job from visibility_start: state (running, finished, stopped, failed), done and total answers, "
-        "spent_usd, budget_usd and a message. Free, instant.",
-        "inputSchema": _obj({"job_id": STR}, ["job_id"]),
+        "spent_usd, budget_usd and a message. Reads the job's results file; spends nothing. Jobs live only while "
+        "this server runs.",
+        "inputSchema": _obj({"job_id": {**STR, "description": "The job_id returned by visibility_start."}}, ["job_id"]),
         "annotations": _ann("Check a visibility job", True, False),
     },
     {
         "name": "visibility_report",
         "title": "Report on visibility results",
-        "description": "Markdown report plus the JSON summary (mention rate with 95% interval, per model, share of voice, "
-        "competitors named instead, cited sites) from a job or a results file. Reads only. Free.",
+        "description": "Markdown report plus the JSON summary (mention rate with a 95% Wilson interval, per model, share of "
+        "voice, competitors named instead, cited sites) from a job or a results file. Give job_id or results; brand "
+        "is needed with results. Questions that name the brand are kept out of the headline. Reads only; spends "
+        "nothing.",
         "inputSchema": _obj(
             {
-                "job_id": {"type": "string"},
-                "results": {"type": "string", "description": "Path of a results .jsonl file."},
+                "job_id": {"type": "string", "description": "A job from visibility_start. Give this or results."},
+                "results": {
+                    "type": "string",
+                    "description": "Path of a results .jsonl file inside the working folder. Give this or job_id.",
+                },
                 **{k: v for k, v in BRANDING.items()},
             },
             [],
@@ -325,8 +369,9 @@ TOOLS = [
     {
         "name": "compare",
         "title": "Compare two visibility runs",
-        "description": "Before/after on the model+question pairs both runs share, with a significance test per line "
-        "('real change (p<0.05)' or 'within noise'). Reads two results files; writes nothing. Free.",
+        "description": "Before/after on the model+mode+question pairs both results files share, with the change in points and a "
+        "two-proportion significance test per line ('real change (p<0.05)' or 'within noise'). Reads two files "
+        "inside the working folder; writes nothing, spends nothing.",
         "inputSchema": _obj(
             {
                 "before": {**STR, "description": "Path of the earlier results file."},
