@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 from .scanner import MAX_BYTES, scan
 from .textio import positive_int, read_text, score_threshold, utf8_stdio
 
-COMMANDS = ("scan", "pages", "questions", "visibility", "fix", "mcp")
+COMMANDS = ("scan", "pages", "questions", "visibility", "fix", "mcp", "doctor")
 
 USAGE = """mentionscope: AI-search (GEO) toolkit
 
@@ -22,6 +22,9 @@ USAGE = """mentionscope: AI-search (GEO) toolkit
                  mentionscope visibility --brand "Acme" --out after.jsonl --compare before.jsonl
 
   *  mcp         mentionscope mcp                              MCP server (stdio) so any AI agent can use all of the above
+  *  doctor      mentionscope doctor                           version, Python, which key variables are set, local server, uv
+
+CI: add --fail-under N to scan or pages to exit 1 when a score is below N (see docs/ci.md).
 
 Run 'mentionscope <command> -h' for every option.
 """
@@ -137,6 +140,8 @@ def _dispatch(argv):
         from .visibility import main as run_cmd
     elif cmd == "fix":
         from .fixgen import main as run_cmd
+    elif cmd == "doctor":
+        from .doctor import main as run_cmd
     elif cmd == "mcp":
         from .mcp import main as run_cmd
     elif cmd == "pages":
