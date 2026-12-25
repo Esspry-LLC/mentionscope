@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mentionscope"
-version = "0.5.0"
+version = "0.5.1"
 description = "Open-source GEO tool and AI visibility tracker: measure whether ChatGPT, Claude, Gemini and Perplexity recommend your brand, with confidence intervals and a budget cap."
 readme = "README.md"
 license = { text = "MIT" }
@@ -59,7 +59,7 @@ include = ["/mentionscope", "/tests", "/skills", "/examples", "/docs", "/schemas
            "/.claude-plugin", "/.gitattributes", "/.pre-commit-config.yaml", "/action.yml", "/plugin.json",
            "/gemini-extension.json", "/server.json", "/GEMINI.md", "/README.md", "/LICENSE", "/CHANGELOG.md",
            "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/PRIVACY.md", "/ROADMAP.md", "/SUPPORT.md",
-           "/CITATION.cff", "/pyproject.toml"]
+           "/CITATION.cff", "/pyproject.toml", "/requirements-dev.txt"]
 
 [tool.ruff]
 target-version = "py310"

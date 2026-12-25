@@ -11,6 +11,7 @@ Start with [Getting started](getting-started.md) if you have not run the tool ye
 | [Providers](providers.md) | OpenRouter, direct vendor keys and local models; keys, prices and the budget cap. |
 | [Using it in CI](ci.md) | The GitHub Action and `--fail-under`. |
 | [Output format](output-format.md) | Every field of the results file and the JSON summaries, and what stays stable. |
+| [Threat model](threat-model.md) | What is protected, the trust boundaries, the risks at each one and the test that proves each fix. |
 | [Troubleshooting](troubleshooting.md) | Messages you may see and what to do about them. |
 | [FAQ](faq.md) | Short answers. |
 | [Command reference](cli.md) | Every command and option. Generated from the code. |

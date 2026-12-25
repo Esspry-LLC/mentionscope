@@ -9,6 +9,7 @@ Standard library only.
 from __future__ import annotations
 
 import io
+import ipaddress
 import json
 import os
 import re
@@ -17,8 +18,10 @@ import urllib.error
 import urllib.request
 from email.message import Message
 from typing import NamedTuple
+from urllib.parse import urljoin, urlsplit
 
 from . import __version__
+from .safety import clean
 
 UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
 OPENROUTER = "https://openrouter.ai/api/v1"
@@ -207,10 +210,40 @@ def key_hint(provider: str) -> str:
     return f"set {envs} first{extra}"
 
 
+_NOTED_HOSTS: set[str] = set()
+
+
+def is_loopback(host: str) -> bool:
+    """True for localhost and for loopback addresses (127.0.0.0/8, ::1). Other names are not resolved here."""
+    h = (host or "").lower().rstrip(".")
+    if h == "localhost" or h.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(h.split("%")[0]).is_loopback
+    except ValueError:
+        return False
+
+
+def _note_remote(base: str) -> None:
+    """Say once per host that the questions go to another machine."""
+    try:
+        host = urlsplit(base).hostname or ""
+    except ValueError:
+        return
+    if host and not is_loopback(host) and host not in _NOTED_HOSTS:
+        _NOTED_HOSTS.add(host)
+        print(
+            f"note: {LOCAL_ENV} points at {clean(host, 100)}, which is not this machine. "
+            f"Your questions will be sent to {clean(host, 100)}.",
+            file=sys.stderr,
+        )
+
+
 def local_base() -> str:
     base = (os.environ.get(LOCAL_ENV) or LOCAL_DEFAULT).strip().rstrip("/")
     if not re.match(r"(?i)^https?://[^\s]+$", base):
         raise ValueError(f"{LOCAL_ENV} must start with http:// or https:// (got a value that does not)")
+    _note_remote(base)
     return base
 
 
@@ -274,16 +307,57 @@ def price_of(model: str, catalog, overrides=None):
 # ---------- HTTP ----------
 
 
+class RedirectRefused(Exception):
+    """A server answered with a redirect. Calls that may carry a key never follow one."""
+
+
+class InsecureTransport(ValueError):
+    """A key would have gone over plain http://."""
+
+
+class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
+    """urllib copies a request's headers to the redirect target, even on another host. Following nothing means a
+    key cannot reach a host the provider's own URL did not name."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        try:
+            host = urlsplit(urljoin(req.full_url, newurl)).hostname or "an unknown host"
+        except ValueError:
+            host = "an unknown host"
+        fp.close()
+        raise RedirectRefused(f"refused an HTTP {code} redirect to {clean(host, 100)}; nothing was sent there")
+
+
+_OPENER = urllib.request.build_opener(_RefuseRedirects)
+
+# Headers that carry a key. They are attached with add_unredirected_header and only over https.
+SECRET_HEADERS = frozenset({"authorization", "x-api-key", "api-key", "x-goog-api-key", "proxy-authorization"})
+
+
+def _check_key_transport(url: str) -> None:
+    """Raise InsecureTransport unless `url` is https. Called before any connection is made."""
+    if urlsplit(url).scheme.lower() != "https":
+        raise InsecureTransport("refusing to send an API key over plain http://; provider calls need https://")
+
+
 def http_json(url, body=None, key=None, timeout=120, headers=None):
+    """POST (with a body) or GET JSON. Redirects are never followed. A key goes only in headers that are not
+    copied anywhere else, and only over https."""
     data = json.dumps(body).encode() if body is not None else None
     h = {"Content-Type": "application/json", "User-Agent": UA}
     if url.startswith(OPENROUTER):
         h.update({"X-Title": "mentionscope", "HTTP-Referer": "https://github.com/Esspry-LLC/mentionscope"})
+    secret = {}
     if key:
-        h["Authorization"] = "Bearer " + key
-    h.update(headers or {})
+        secret["Authorization"] = "Bearer " + key
+    for name, value in (headers or {}).items():
+        (secret if name.lower() in SECRET_HEADERS else h)[name] = value
+    if secret:
+        _check_key_transport(url)
     req = urllib.request.Request(url, data, h)
-    with urllib.request.urlopen(req, timeout=timeout) as f:
+    for name, value in secret.items():
+        req.add_unredirected_header(name, value)
+    with _OPENER.open(req, timeout=timeout) as f:
         return json.load(f)
 
 

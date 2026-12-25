@@ -23,7 +23,7 @@ jobs:
     steps:
       - name: Check AI-crawler access and page citability
         id: geo
-        uses: Esspry-LLC/mentionscope@v0.5.0
+        uses: Esspry-LLC/mentionscope@v0.5.1
         with:
           domains: |
             example.com

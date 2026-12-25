@@ -92,7 +92,7 @@ Question files written by PowerShell 5 (UTF-16 or with a BOM) and non-UTF-8 code
 
 ### The tools do not appear in the agent
 
-Check the server is running: `/mcp` in Claude Code, the MCP settings in other clients. The first start through `uvx` builds the package, which can take a few seconds. Without uv, `pip install git+https://github.com/Esspry-LLC/mentionscope` and use `mentionscope mcp` as the command.
+Check the server is running: `/mcp` in Claude Code, the MCP settings in other clients. The first start through `uvx` builds the package, which can take a few seconds. Without uv, `pip install git+https://github.com/Esspry-LLC/mentionscope@v0.5.1` and use `mentionscope mcp` as the command.
 
 ### A tool call times out
 

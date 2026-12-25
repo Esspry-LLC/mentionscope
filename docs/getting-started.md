@@ -5,14 +5,14 @@ mentionscope needs Python 3.10 or newer and nothing else. It has no runtime depe
 ## Install
 
 ```
-pip install git+https://github.com/Esspry-LLC/mentionscope
+pip install git+https://github.com/Esspry-LLC/mentionscope@v0.5.1
 mentionscope --version
 mentionscope doctor
 ```
 
 `doctor` prints the Python version, which provider key variables are set (names only, never values), whether a local model server answers, and whether `uv` is on your PATH. Paste its output into a bug report.
 
-To run the MCP server for an AI agent without installing anything permanently, use [uv](https://docs.astral.sh/uv/): `uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp`. The README has the setup for each agent.
+To run the MCP server for an AI agent without installing anything permanently, use [uv](https://docs.astral.sh/uv/): `uvx --from git+https://github.com/Esspry-LLC/mentionscope@v0.5.1 mentionscope mcp`. The README has the setup for each agent.
 
 ## The loop
 

@@ -2,7 +2,7 @@
 
 # Command reference
 
-Generated for mentionscope 0.5.0. Every command also answers `-h`.
+Generated for mentionscope 0.5.1. Every command also answers `-h`.
 
 ```
 mentionscope: AI-search (GEO) toolkit

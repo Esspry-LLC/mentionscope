@@ -5,14 +5,17 @@ name: Release to PyPI
 # No token is stored anywhere: PyPI trusts this workflow through OIDC.
 # https://docs.pypi.org/trusted-publishers/
 #
-# Order of a release: bump the version everywhere, push a tag such as v0.5.0, then run this workflow
+# Order of a release: bump the version everywhere, push a tag such as v0.5.1, then run this workflow
 # with that tag. It builds once, then uses the same files three times: build provenance, the GitHub
 # Release assets and PyPI.
+#
+# GitHub immutable releases lock a release's files once it is published. So the GitHub Release is created as a
+# draft, the wheel and sdist are uploaded to the draft, and only then is it published.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Tag to release, for example v0.5.0. Must match the version in pyproject.toml."
+        description: "Tag to release, for example v0.5.1. Must match the version in pyproject.toml."
         required: true
         type: string
       publish-pypi:
@@ -88,13 +91,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
-          if ! gh release view "$TAG" > /dev/null 2>&1; then
+          if gh release view "$TAG" --json isDraft --jq .isDraft 2> /dev/null | grep -qx true; then
+            : # a draft from an earlier try: reuse it
+          elif gh release view "$TAG" > /dev/null 2>&1; then
+            echo "::error::release $TAG is already published; published releases are immutable"
+            exit 1
+          else
             # the changelog section for this version becomes the release notes
             version="${TAG#v}"
             awk -v v="$version" '$0 ~ "^## \\[" v "\\]" {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > notes.md
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md
           fi
           gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false
 
   publish:
     needs: build

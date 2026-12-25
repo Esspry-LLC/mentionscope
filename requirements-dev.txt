@@ -1,0 +1,7 @@
+# Development tools, pinned to exact versions. CI installs this file, and Dependabot proposes updates.
+# Install: python -m pip install -r requirements-dev.txt
+ruff==0.17.8
+mypy==2.5.0
+coverage==7.18.0
+pre-commit==4.7.0
+build==1.6.1

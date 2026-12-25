@@ -16,12 +16,12 @@ git clone <your fork>
 cd mentionscope
 python -m venv .venv
 source .venv/bin/activate            # Windows: .venv\Scripts\activate
-python -m pip install --upgrade pip   # the dependency group needs pip 25.1 or newer
-python -m pip install -e . --group dev
+python -m pip install --upgrade pip   # keep pip current
+python -m pip install -e . -r requirements-dev.txt
 pre-commit install                    # optional: runs the checks below on every commit
 ```
 
-`--group dev` installs ruff, mypy, coverage, pre-commit and build from `[dependency-groups]` in `pyproject.toml`. A plain `pip install .` leaves nothing in the folder; `-e` is for editing.
+`requirements-dev.txt` pins ruff, mypy, coverage, pre-commit and build to exact versions; CI installs the same file. A plain `pip install .` leaves nothing in the folder; `-e` is for editing.
 
 ## Checks
 

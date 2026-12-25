@@ -21,7 +21,7 @@ body:
       label: Output of `mentionscope doctor`
       description: It prints the version, Python version and which key variables are set, by name only, never the value.
       render: text
-      placeholder: mentionscope 0.5.0 / Python 3.12 on Windows
+      placeholder: mentionscope 0.5.1 / Python 3.12 on Windows
     validations:
       required: true
   - type: markdown

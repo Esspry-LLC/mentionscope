@@ -1,13 +1,13 @@
 # mentionscope
 
-[![CI](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml) [![CodeQL](https://github.com/Esspry-LLC/mentionscope/actions/workflows/codeql.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/codeql.yml) ![Python 3.10 to 3.14](https://img.shields.io/badge/python-3.10%20to%203.14-blue) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/ci.yml) [![CodeQL](https://github.com/Esspry-LLC/mentionscope/actions/workflows/codeql.yml/badge.svg)](https://github.com/Esspry-LLC/mentionscope/actions/workflows/codeql.yml) ![Python 3.10 to 3.14](https://img.shields.io/badge/python-3.10%20to%203.14-blue) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/Esspry-LLC/mentionscope/badge)](https://scorecard.dev/viewer/?uri=github.com/Esspry-LLC/mentionscope) [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 **mentionscope is an open-source GEO tool and AI visibility tracker.** It measures whether ChatGPT, Claude, Gemini and Perplexity recommend your brand when buyers ask them, shows who they name instead, fixes what is in your control (crawler access, llms.txt, JSON-LD, page content) and measures again. Every rate comes with a 95% confidence interval, every before/after with a significance test, and every paid run with a budget cap.
 
 It is a zero-dependency Python CLI (3.10+), a GEO skill, and an MCP server for Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor, VS Code, Windsurf and Cline. AI calls go through [OpenRouter](https://openrouter.ai) with your own key by default, or straight to a vendor or a local model (see [Providers](docs/providers.md)). Scanning, page audits, question sets, fix files and cost estimates need no key.
 
 ```
-pip install git+https://github.com/Esspry-LLC/mentionscope
+pip install git+https://github.com/Esspry-LLC/mentionscope@v0.5.1
 mentionscope                       # shows the five steps
 mentionscope doctor                # version, Python, which key variables are set
 ```
@@ -112,7 +112,7 @@ mentionscope pages acme.com --limit 10 --fail-under 40
 The GitHub Action wraps both, writes the report to the job summary and sets the scores as outputs:
 
 ```yaml
-- uses: Esspry-LLC/mentionscope@v0.5.0
+- uses: Esspry-LLC/mentionscope@v0.5.1
   with:
     domains: acme.com
     fail-under-scan: "70"
@@ -125,18 +125,18 @@ The GitHub Action wraps both, writes the report to the job summary and sets the 
 
 mentionscope reaches your agent two ways. The **skill** ([skills/mentionscope/SKILL.md](skills/mentionscope/SKILL.md)) teaches it the whole loop and its rules: measure before claiming, keep branded questions out of the headline, estimate and ask before spending, never invent facts. The **MCP server** (`mentionscope mcp`) gives it the tools: `scan`, `pages`, `questions`, `fix`, `estimate`, `visibility_start`, `visibility_status`, `visibility_report` and `compare`. Use both: skill for judgement, tools for doing.
 
-The MCP server runs on your machine over stdio, reads API keys only from environment variables, and `visibility_start` refuses to run without `confirm_spend=true` and a `budget_usd`; the agent is told to show you `estimate` first. Every server entry below uses [uv](https://docs.astral.sh/uv/) (`uvx`), which fetches Python 3.10+ if you lack it. Without uv, run `pip install git+https://github.com/Esspry-LLC/mentionscope` and use `mentionscope mcp` as the command instead.
+The MCP server runs on your machine over stdio, reads API keys only from environment variables, and `visibility_start` refuses to run without `confirm_spend=true` and a `budget_usd`; the agent is told to show you `estimate` first. Text from web pages and AI answers is cleaned and marked as data before an agent sees it. The [threat model](docs/threat-model.md) covers the rest. Every server entry below uses [uv](https://docs.astral.sh/uv/) (`uvx`), which fetches Python 3.10+ if you lack it. Without uv, run `pip install git+https://github.com/Esspry-LLC/mentionscope@v0.5.1` and use `mentionscope mcp` as the command instead.
 
 <!-- mcp-name: io.github.Esspry-LLC/mentionscope -->
 
 | Agent | Skill | MCP server (tools) |
 |---|---|---|
-| Claude Code | `/plugin marketplace add Esspry-LLC/mentionscope`, then `/plugin install mentionscope@esspry` (installs both) | included in the plugin; or only the server: `claude mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp` |
+| Claude Code | `/plugin marketplace add Esspry-LLC/mentionscope`, then `/plugin install mentionscope@esspry` (installs both) | included in the plugin; or only the server: `claude mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope@v0.5.1 mentionscope mcp` |
 | Claude Desktop | n/a | add to `claude_desktop_config.json` (snippet below), restart |
-| Codex | `codex plugin marketplace add Esspry-LLC/mentionscope` | `codex mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp`, then raise `tool_timeout_sec` (below) |
+| Codex | `codex plugin marketplace add Esspry-LLC/mentionscope` | `codex mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope@v0.5.1 mentionscope mcp`, then raise `tool_timeout_sec` (below) |
 | Gemini CLI | included in the extension | `gemini extensions install https://github.com/Esspry-LLC/mentionscope` (installs skill context and server) |
 | Cursor | `npx skills add Esspry-LLC/mentionscope` | the one-click link in [Connecting an agent](docs/agents.md), or the JSON below in `~/.cursor/mcp.json` |
-| VS Code Copilot | `npx skills add Esspry-LLC/mentionscope` | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mentionscope%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252FEsspry-LLC%252Fmentionscope%2522%252C%2522mentionscope%2522%252C%2522mcp%2522%255D%257D), or `code --add-mcp '{"name":"mentionscope","type":"stdio","command":"uvx","args":["--from","git+https://github.com/Esspry-LLC/mentionscope","mentionscope","mcp"]}'` |
+| VS Code Copilot | `npx skills add Esspry-LLC/mentionscope` | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mentionscope%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252FEsspry-LLC%252Fmentionscope%2540v0.5.1%2522%252C%2522mentionscope%2522%252C%2522mcp%2522%255D%257D), or `code --add-mcp '{"name":"mentionscope","type":"stdio","command":"uvx","args":["--from","git+https://github.com/Esspry-LLC/mentionscope@v0.5.1","mentionscope","mcp"]}'` |
 | Windsurf | `npx skills add Esspry-LLC/mentionscope` | add the JSON below to `~/.codeium/windsurf/mcp_config.json` and refresh |
 | Cline | `npx skills add Esspry-LLC/mentionscope` | add the JSON below under Cline's MCP servers settings |
 | Any other agent that reads Agent Skills | `npx skills add Esspry-LLC/mentionscope`, or copy `skills/mentionscope/` into its skills folder | any client that can start a stdio MCP server |
@@ -148,7 +148,7 @@ The server entry for every JSON-configured client (Claude Desktop, Cursor, Winds
   "mcpServers": {
     "mentionscope": {
       "command": "uvx",
-      "args": ["--from", "git+https://github.com/Esspry-LLC/mentionscope", "mentionscope", "mcp"]
+      "args": ["--from", "git+https://github.com/Esspry-LLC/mentionscope@v0.5.1", "mentionscope", "mcp"]
     }
   }
 }
@@ -203,7 +203,7 @@ A mention is counted as a mention. mentionscope does not judge tone, so "avoid A
 python -m unittest discover -s tests
 ```
 
-All checks and the measurement loop run offline in the tests against fake answers, so no key or network is needed. [CONTRIBUTING.md](CONTRIBUTING.md) covers the dev setup (ruff, mypy, coverage, pre-commit, regenerating the docs). See also [PRIVACY.md](PRIVACY.md) for what leaves your machine, [SECURITY.md](SECURITY.md), [SUPPORT.md](SUPPORT.md), [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
+All checks and the measurement loop run offline in the tests against fake answers, so no key or network is needed. [CONTRIBUTING.md](CONTRIBUTING.md) covers the dev setup (ruff, mypy, coverage, pre-commit, regenerating the docs). See also [PRIVACY.md](PRIVACY.md) for what leaves your machine, [SECURITY.md](SECURITY.md) and the [threat model](docs/threat-model.md), [SUPPORT.md](SUPPORT.md), [ROADMAP.md](ROADMAP.md) and [CHANGELOG.md](CHANGELOG.md).
 
 ## Want it done for you?
 

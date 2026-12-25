@@ -6,7 +6,7 @@ abstract: >-
   Open-source GEO tool and AI visibility tracker. Measures whether AI assistants recommend a brand,
   with Wilson confidence intervals and significance tests, and checks the site files and pages
   that AI crawlers read.
-version: 0.5.0
+version: 0.5.1
 date-released: 2026-12-25
 license: MIT
 repository-code: "https://github.com/Esspry-LLC/mentionscope"

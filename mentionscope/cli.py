@@ -4,6 +4,7 @@ import json
 import sys
 from concurrent.futures import ThreadPoolExecutor
 
+from .safety import clean, clean_tree, redact
 from .scanner import MAX_BYTES, scan
 from .textio import positive_int, read_text, score_threshold, utf8_stdio
 
@@ -38,7 +39,7 @@ TRUNC_NOTE = (
 
 def _md(r):
     lines = [
-        f"# GEO readiness: {r.domain}",
+        f"# GEO readiness: {clean(r.domain, None)}",
         "",
         f"Readiness **{r.readiness}/100** (gap score {r.score}). HTTP {r.http}.",
         "",
@@ -47,7 +48,7 @@ def _md(r):
         lines += [TRUNC_NOTE, ""]
     lines += ["| Check | Result | Detail |", "|---|---|---|"]
     for f in r.findings:
-        lines.append(f"| {f.id} | {'pass' if f.passed else f'FAIL (+{f.weight})'} | {f.detail} |")
+        lines.append(f"| {f.id} | {'pass' if f.passed else f'FAIL (+{f.weight})'} | {clean(f.detail, None)} |")
     return "\n".join(lines)
 
 
@@ -94,14 +95,14 @@ def scan_main(argv):
     reps.sort(key=lambda r: r.score, reverse=True)
 
     if a.format == "json":
-        print(json.dumps([r.to_dict() for r in reps], indent=2))
+        print(json.dumps(clean_tree([r.to_dict() for r in reps], cap=False), indent=2))
     elif a.format == "csv":
         w = csv.writer(sys.stdout)
         w.writerow(["domain", "readiness", "failed_checks", "truncated"])
         for r in reps:
             w.writerow(
                 [
-                    r.domain,
+                    clean(r.domain, None),
                     r.readiness,
                     "; ".join(f.id for f in r.findings if not f.passed),
                     "true" if r.truncated else "false",
@@ -111,12 +112,12 @@ def scan_main(argv):
         print("\n\n".join(_md(r) for r in reps))
     else:
         for r in reps:
-            print(f"{r.readiness:>3}/100  {r.domain}")
+            print(f"{r.readiness:>3}/100  {clean(r.domain, None)}")
             if r.truncated:
                 print("         - truncated: " + TRUNC_NOTE.split(": ", 1)[1])
             for f in r.findings:
                 if not f.passed:
-                    print(f"         - {f.id}: {f.detail}")
+                    print(f"         - {f.id}: {clean(f.detail, None)}")
     # 1 when no target could be read at all, so scripts can tell; 0 when at least one was read
     tried = [r for r in reps if r.http != "invalid input"]
     code = 1 if tried and all(r.unreachable for r in tried) else 0
@@ -126,10 +127,13 @@ def scan_main(argv):
         for r in sorted(reps, key=lambda r: r.readiness):
             if r.unreachable:  # said once per site, whatever the threshold, so a failed run is never silent
                 why = next((f.detail for f in r.findings if f.id == "reachable"), "unreachable")
-                print(f"mentionscope: {r.domain} could not be reached ({why}); readiness 0/100", file=sys.stderr)
+                print(
+                    f"mentionscope: {clean(r.domain, None)} could not be reached ({clean(why, None)}); readiness 0/100",
+                    file=sys.stderr,
+                )
             elif r in low:
                 print(
-                    f"mentionscope: {r.domain} scored {r.readiness}/100, below --fail-under {a.fail_under}",
+                    f"mentionscope: {clean(r.domain, None)} scored {r.readiness}/100, below --fail-under {a.fail_under}",
                     file=sys.stderr,
                 )
         code = 1 if low else code
@@ -178,9 +182,10 @@ def main(argv=None):
     try:
         return _dispatch(argv)
     except FileNotFoundError as e:
-        print(f"mentionscope: file not found: {e.filename}" if e.filename else f"mentionscope: {e}", file=sys.stderr)
+        msg = f"file not found: {e.filename}" if e.filename else str(e)
+        print(redact(f"mentionscope: {msg}"), file=sys.stderr)
     except (ValueError, OSError) as e:
-        print(f"mentionscope: {e}", file=sys.stderr)
+        print(redact(f"mentionscope: {e}"), file=sys.stderr)
     except KeyboardInterrupt:
         print("\nmentionscope: stopped. Results written so far are kept.", file=sys.stderr)
         return 130

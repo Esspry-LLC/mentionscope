@@ -34,6 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import providers as P
 from .providers import Ctx, chat, http_json, provider_of  # noqa: F401 - chat and http_json stay importable from here
+from .safety import clean, clean_tree, redact, redact_tree
 
 API = P.OPENROUTER
 UA = P.UA
@@ -258,8 +259,8 @@ def _retry(fn, attempts=3):
                 raise
             e.close()
             time.sleep(4 * (n + 1))
-        except P.Unreachable:
-            raise
+        except (P.Unreachable, P.RedirectRefused, P.InsecureTransport):
+            raise  # final: a stopped server, a refused redirect or an http:// key does not fix itself
         except Exception:  # noqa: BLE001
             if n == attempts - 1:
                 raise
@@ -341,7 +342,15 @@ def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
         return r
     except P.Unreachable as e:
         r["error"] = "unreachable"
-        r["error_detail"] = str(e)
+        r["error_detail"] = redact(str(e))
+        return r
+    except P.RedirectRefused as e:
+        r["error"] = "redirect refused"
+        r["error_detail"] = redact(f"{provider_of(model)}: {e}.")
+        return r
+    except P.InsecureTransport as e:
+        r["error"] = "insecure transport"
+        r["error_detail"] = redact(f"{provider_of(model)}: {e}.")
         return r
     except Exception as e:  # noqa: BLE001 - one bad call must not kill a long run
         r["error"] = type(e).__name__
@@ -458,17 +467,20 @@ def run(
     """
     from concurrent.futures import FIRST_COMPLETED, wait
 
+    def say(m):  # every line goes through redact(), whatever built it
+        log(redact(str(m)))
+
     old = load_results(out_path)
     done = {(r["model"], r.get("mode", "list"), r["question"], r.get("run", 0)) for r in old if "error" not in r}
     spent = sum(r.get("cost", 0) for r in old)
     jobs = interleave(
         [(m, (q, i)) for i in range(runs) for m in models for q in questions if (m, mode, q, i) not in done]
     )
-    log(f"{len(jobs)} queries to run, {spent:.2f} USD already spent, budget {budget:.2f} USD")
+    say(f"{len(jobs)} queries to run, {spent:.2f} USD already spent, budget {budget:.2f} USD")
     if not jobs:
         return spent
     if spent >= budget:
-        log("budget already used up by earlier runs of this file. Raise --budget to continue.")
+        say("budget already used up by earlier runs of this file. Raise --budget to continue.")
         return spent
     if os.path.dirname(out_path):
         os.makedirs(os.path.dirname(out_path), exist_ok=True)
@@ -544,6 +556,7 @@ def run(
                 running.pop(fut, None)
                 r = fut.result()
                 m = r["model"]
+                r = redact_tree(r)
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
                 f.flush()
                 n += 1
@@ -554,7 +567,7 @@ def run(
                         assumed += max(0.0, ceilings.get(m, 0.0) - r.get("cost", 0))
                         if m not in priced and m not in disabled:
                             disabled.add(m)
-                            log(
+                            say(
                                 f"  {m} reports no cost, so --budget cannot cap it: stopped after its first call. "
                                 "Pick another model, or check this one's spend with its provider."
                             )
@@ -563,31 +576,34 @@ def run(
                         priced.add(m)
                 if "error" in r:
                     pv = provider_of(m)
-                    if r["error"] == "unreachable" and pv not in unreachable:
+                    if (
+                        r["error"] in ("unreachable", "redirect refused", "insecure transport")
+                        and pv not in unreachable
+                    ):
                         unreachable[pv] = r.get("error_detail", "could not be reached")
-                        log(f"  {unreachable[pv]} Skipping its models; the others go on.")
+                        say(f"  {unreachable[pv]} Skipping its models; the others go on.")
                     elif r["error"] == "HTTP 402" and not fatal:
                         fatal = (pv, r["error"])
                     elif r["error"] in ("HTTP 401", "HTTP 403") and pv not in refused:
                         refused[pv] = r["error"]
-                        log(
+                        say(
                             f"  {pv} refused the key ({r['error']}): {P.key_hint(pv).replace('set', 'check', 1)}. "
                             f"Skipping its models; the others go on."
                         )
                     fails[m] += 1
                     if fails[m] >= 10 and m not in disabled:
                         disabled.add(m)
-                        log(f"  skipping {m} from now on: {r['error']}")
+                        say(f"  skipping {m} from now on: {r['error']}")
                 else:
                     ok += 1
                     fails[m] = 0
                     ran.add(m)
                 if n % 25 == 0:
-                    log(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
+                    say(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
             fill()
-    log(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
+    say(f"  {n}/{len(jobs)}  ok {ok}  spent {spent:.3f} USD")
     if unknown:
-        log(f"  note: {unknown} calls reported no cost, so the budget may be undercounted")
+        say(f"  note: {unknown} calls reported no cost, so the budget may be undercounted")
     if fatal:
         raise SystemExit(
             f"{fatal[0]} says credit ran out or payment is needed ({fatal[1]}). "
@@ -609,12 +625,12 @@ def run(
             and provider_of(m) not in unreachable
             and ceilings.get(m, 0.0) > 0
         ):
-            log(
+            say(
                 f"  warning: {m} was not run: one call can cost up to {ceilings[m]:.3f} USD, "
                 f"more than the budget left ({max(0.0, budget - spent):.3f} USD). Raise --budget, or drop it."
             )
     if budget_stop and any(j[0] not in disabled for j in pending):
-        log(
+        say(
             f"stopped before the next call could pass the budget ({spent:.2f} of {budget:.2f} USD spent). "
             "Run again with a higher --budget to continue."
         )
@@ -860,7 +876,8 @@ def small_note(st):
 
 
 def report_md(s, brand: Brand):
-    L = [f"# AI visibility: {brand.name}", ""]
+    s = clean_tree(s, cap=False)  # names come from model answers: no escapes or control characters in the report
+    L = [f"# AI visibility: {clean(brand.name, None)}", ""]
     if not s["answers"]:
         return "\n".join(L + ["No usable answers yet."])
     qn = s["question_count"]
@@ -1027,9 +1044,9 @@ def compare_data(before, after, brand: Brand):
     return out
 
 
-def compare_md(before, after, brand: Brand):
-    d = compare_data(before, after, brand)
-    L = [f"# AI visibility, before and after: {brand.name}", ""]
+def compare_md(before, after, brand: Brand, cap=False):
+    d = clean_tree(compare_data(before, after, brand), cap=cap)
+    L = [f"# AI visibility, before and after: {clean(brand.name, None)}", ""]
     if not d["pairs"]:
         return "\n".join(L + ["The two runs share no model + mode + question pairs, so they cannot be compared."])
     n = d["unbranded_pairs"]
@@ -1104,7 +1121,7 @@ def write_json(path, data):
     if d:
         os.makedirs(d, exist_ok=True)
     with open(path, "w", encoding="utf-8", newline="\n") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+        json.dump(redact_tree(data), f, indent=2, ensure_ascii=False)
         f.write("\n")
 
 

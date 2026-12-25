@@ -22,12 +22,12 @@ With `--fail-under 0` nothing fails on score. Without the flag the exit codes ar
 | 1 | A score was below the threshold, or nothing could be read: `scan` found every site unreachable, `pages` scored no page. |
 | 2 | Usage or input error (a bad value, an unreadable file, a URL `pages` refuses). Nothing was judged. |
 
-The full table, including the other commands, is in the [command reference](cli.md#exit-codes). In any other CI system the commands work the same: install with `pip install git+https://github.com/Esspry-LLC/mentionscope`, then run them as a step and let the exit code decide.
+The full table, including the other commands, is in the [command reference](cli.md#exit-codes). In any other CI system the commands work the same: install with `pip install git+https://github.com/Esspry-LLC/mentionscope@v0.5.1`, then run them as a step and let the exit code decide.
 
 ## The GitHub Action
 
 ```yaml
-- uses: Esspry-LLC/mentionscope@v0.5.0
+- uses: Esspry-LLC/mentionscope@v0.5.1
   with:
     domains: example.com
     fail-under-scan: "70"
@@ -63,7 +63,7 @@ The report goes to the job summary: a table of readiness per domain with the fai
 
 It sets up Python, installs mentionscope from the action's own checkout (`pip install` of the action path, so the code that runs is the code at the tag you pinned), and runs `scan` and `pages` with `--format json`. A small script then applies the thresholds to that JSON, writes the summary and sets the outputs. It never calls an AI provider and needs no secret. The workflow needs only `contents: read`, and the action's inputs reach the shell through environment variables, not through the script text.
 
-For a frozen supply chain, pin to a full commit SHA instead of a tag: `uses: Esspry-LLC/mentionscope@<sha> # v0.5.0`. Dependabot can keep that pin current.
+For a frozen supply chain, pin to a full commit SHA instead of a tag: `uses: Esspry-LLC/mentionscope@<sha> # v0.5.1`. Dependabot can keep that pin current.
 
 ### Things to know
 

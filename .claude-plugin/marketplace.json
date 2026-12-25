@@ -12,7 +12,7 @@
       "name": "mentionscope",
       "source": "./",
       "description": "GEO and AI search visibility skill: measure whether ChatGPT, Claude, Gemini and Perplexity recommend a brand (confidence intervals, budget cap), audit pages and crawlers, generate llms.txt and JSON-LD, and show before/after with significance.",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "author": {
         "name": "ESSPRY LLC"
       },

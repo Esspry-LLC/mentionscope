@@ -10,6 +10,11 @@ What leaves your machine, and only when you run a command that needs it:
 
 Keys are read from environment variables (and, on Windows, the user environment in the registry). They are sent only to the provider they belong to and are never written to results files or logs.
 
-Everything mentionscope produces (results, reports, generated files) stays in the folder you choose.
+Everything mentionscope produces (results, reports, generated files) stays in the folder you choose. A results file holds your questions and the models' answers, and it stays wherever you write it. mentionscope never uploads or syncs it.
 
+mentionscope has no telemetry, no update checks and no crash reports. Tests enforce this: they fail if the source names a new host or if any command contacts a host other than the one you pointed it at.
+
+If you set `MENTIONSCOPE_LOCAL_URL` to an address that is not on your machine, your questions go to that host. mentionscope prints one line on stderr naming it.
+
+The [threat model](docs/threat-model.md) describes what is protected and how.
 Questions: open an issue at https://github.com/Esspry-LLC/mentionscope/issues or write to info@esspryllc.com.

@@ -22,6 +22,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from . import scanner
+from .safety import clean, clean_tree
 from .scanner import display_host, fetch_raw, jsonld, looks_like_html, meta, normalize, readable_url
 
 # Points per check, summing to 100. These are heuristics, not measured ranking factors, and the
@@ -695,6 +696,7 @@ def _summary_lines(s):
 
 
 def render_table(r):
+    r = clean_tree(r, cap=False)  # page text and URLs are untrusted: no escapes or control characters
     L = [f"Citability audit: {r['site']} ({_n_pages(r['summary']['pages'])} read, found via {r['discovery']})", ""]
     if not r["pages"]:
         L.append("No readable HTML pages.")
@@ -719,6 +721,7 @@ def render_table(r):
 
 
 def render_md(r):
+    r = clean_tree(r, cap=False)
     s = r["summary"]
     L = [
         f"# Content citability audit: {r['site']}",
@@ -817,7 +820,7 @@ def main(argv=None):
         print(f"mentionscope: {e}", file=sys.stderr)
         return 2
     print(
-        json.dumps(r, indent=2, ensure_ascii=False)
+        json.dumps(clean_tree(r, cap=False), indent=2, ensure_ascii=False)
         if a.format == "json"
         else render_md(r)
         if a.format == "md"
@@ -829,7 +832,7 @@ def main(argv=None):
         low = [p for p in r["pages"] if p["score"] < a.fail_under]
         for p in sorted(low, key=lambda p: p["score"]):
             print(
-                f"mentionscope: {readable_url(p['url'])} scored {p['score']}/100, below --fail-under {a.fail_under}",
+                f"mentionscope: {clean(readable_url(p['url']), None)} scored {p['score']}/100, below --fail-under {a.fail_under}",
                 file=sys.stderr,
             )
         code = 1 if low else code
