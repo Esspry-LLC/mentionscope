@@ -4,6 +4,7 @@ Each check inspects already-fetched content and returns a Finding. `analyze`
 is pure (no network), so every check is unit-testable offline. `scan` does the
 three HTTP requests (homepage, /llms.txt, /robots.txt) and calls `analyze`.
 """
+
 from __future__ import annotations
 
 import re
@@ -17,27 +18,65 @@ from . import __version__
 
 UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
 TIMEOUT = 15
-MAX_BYTES = 5_000_000   # larger documents are cut off; `pages` then marks the page truncated
+MAX_BYTES = 5_000_000  # larger documents are cut off; `pages` then marks the page truncated
 
 # One list for everything: `scan` checks these and `fix` writes an Allow rule for each.
-AI_BOTS = ["GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot",
-           "ClaudeBot", "Claude-Web", "Google-Extended", "CCBot", "anthropic-ai",
-           "Applebot-Extended", "Bytespider"]
+AI_BOTS = [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ChatGPT-User",
+    "PerplexityBot",
+    "ClaudeBot",
+    "Claude-Web",
+    "Google-Extended",
+    "CCBot",
+    "anthropic-ai",
+    "Applebot-Extended",
+    "Bytespider",
+]
 # Classic search crawlers: Google AI Overviews come from Googlebot's index, and
 # ChatGPT search leans on Bing's, so blocking these hides a site from AI answers too.
 SEARCH_BOTS = ["Googlebot", "Bingbot"]
-GENERIC_SCHEMA = {"WebSite", "Organization", "WebPage", "BreadcrumbList",
-                  "SearchAction", "ImageObject", "ListItem"}
+GENERIC_SCHEMA = {"WebSite", "Organization", "WebPage", "BreadcrumbList", "SearchAction", "ImageObject", "ListItem"}
 # Organization, Person, and the common LocalBusiness / Organization subtypes
-ENTITY_SCHEMA = {"Organization", "Corporation", "Person", "LocalBusiness", "ProfessionalService",
-                 "NGO", "EducationalOrganization", "MedicalOrganization", "Plumber", "Electrician",
-                 "HVACBusiness", "RoofingContractor", "GeneralContractor", "HomeAndConstructionBusiness",
-                 "MovingCompany", "Dentist", "Physician", "MedicalClinic", "VeterinaryCare", "Restaurant",
-                 "Hotel", "LodgingBusiness", "LegalService", "Attorney", "AccountingService",
-                 "FinancialService", "InsuranceAgency", "RealEstateAgent", "AutoRepair", "AutoDealer",
-                 "Store", "HealthAndBeautyBusiness", "TravelAgency", "EmploymentAgency", "Manufacturer"}
-ANSWER_SCHEMA = {"FAQPage", "HowTo", "Article", "BlogPosting", "NewsArticle",
-                 "Product", "Service", "QAPage"}
+ENTITY_SCHEMA = {
+    "Organization",
+    "Corporation",
+    "Person",
+    "LocalBusiness",
+    "ProfessionalService",
+    "NGO",
+    "EducationalOrganization",
+    "MedicalOrganization",
+    "Plumber",
+    "Electrician",
+    "HVACBusiness",
+    "RoofingContractor",
+    "GeneralContractor",
+    "HomeAndConstructionBusiness",
+    "MovingCompany",
+    "Dentist",
+    "Physician",
+    "MedicalClinic",
+    "VeterinaryCare",
+    "Restaurant",
+    "Hotel",
+    "LodgingBusiness",
+    "LegalService",
+    "Attorney",
+    "AccountingService",
+    "FinancialService",
+    "InsuranceAgency",
+    "RealEstateAgent",
+    "AutoRepair",
+    "AutoDealer",
+    "Store",
+    "HealthAndBeautyBusiness",
+    "TravelAgency",
+    "EmploymentAgency",
+    "Manufacturer",
+}
+ANSWER_SCHEMA = {"FAQPage", "HowTo", "Article", "BlogPosting", "NewsArticle", "Product", "Service", "QAPage"}
 
 WALL_CODES = {401, 403, 429, 503}
 JS_APP = re.compile(r'<div[^>]+id=["\'](?:root|app|__next|__nuxt|svelte)["\']|data-reactroot|ng-version=', re.I)
@@ -48,7 +87,7 @@ _ctx = ssl.create_default_context()
 @dataclass
 class Finding:
     id: str
-    weight: int          # points added to the gap score when failed
+    weight: int  # points added to the gap score when failed
     passed: bool
     detail: str = ""
 
@@ -64,7 +103,7 @@ class Report:
     http: object = ""
     findings: list = field(default_factory=list)
     unreachable: bool = False
-    truncated: bool = False   # the homepage was larger than MAX_BYTES; on-page checks were not scored
+    truncated: bool = False  # the homepage was larger than MAX_BYTES; on-page checks were not scored
 
     @property
     def score(self) -> int:
@@ -85,6 +124,7 @@ class Report:
 
 
 # ---------- fetching ----------
+
 
 def ascii_host(host: str) -> str:
     """Punycode form of a host name ('bücher.de' -> 'xn--bcher-kva.de'). Left alone if it cannot be converted."""
@@ -125,8 +165,11 @@ def ascii_url(url: str) -> str:
     if ":" in h:
         h = f"[{h}]"
     netloc = h + (f":{port}" if port else "")
-    return (f"{p.scheme.lower()}://{netloc}" + quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~")
-            + (("?" + quote(p.query, safe="=&%+/?:@!$'()*,;-._~")) if p.query else ""))
+    return (
+        f"{p.scheme.lower()}://{netloc}"
+        + quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~")
+        + (("?" + quote(p.query, safe="=&%+/?:@!$'()*,;-._~")) if p.query else "")
+    )
 
 
 _PCT_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
@@ -149,13 +192,16 @@ def readable_url(url: str) -> str:
         except ValueError:
             return m.group(0)
         return t if not t.isascii() else m.group(0)
+
     port = f":{p.port}" if p.port else ""
-    return (f"{p.scheme}://{host}{port}" + _PCT_RUN.sub(one, p.path)
-            + ("?" + _PCT_RUN.sub(one, p.query) if p.query else ""))
+    return (
+        f"{p.scheme}://{host}{port}" + _PCT_RUN.sub(one, p.path) + ("?" + _PCT_RUN.sub(one, p.query) if p.query else "")
+    )
 
 
 class Text(str):
     """Decoded page text that remembers whether the read was cut off at MAX_BYTES."""
+
     truncated = False
 
 
@@ -181,8 +227,12 @@ def normalize(target: str):
     if not host or "." not in host and host != "localhost":
         return None, None, None
     netloc = display_host(host) + (f":{port}" if port else "")
-    page = ascii_url(f"{p.scheme.lower()}://{host}" + (f":{port}" if port else "")
-                     + (p.path or "/") + (f"?{p.query}" if p.query else ""))
+    page = ascii_url(
+        f"{p.scheme.lower()}://{host}"
+        + (f":{port}" if port else "")
+        + (p.path or "/")
+        + (f"?{p.query}" if p.query else "")
+    )
     origin = f"{p.scheme.lower()}://{ascii_host(host)}" + (f":{port}" if port else "")
     return netloc, origin, page
 
@@ -229,10 +279,9 @@ def fetch_raw(url: str, max_bytes: int | None = None):
 
 # ---------- html helpers ----------
 
+
 def jsonld(html: str):
-    blocks = re.findall(
-        r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>',
-        html, re.I | re.S)
+    blocks = re.findall(r'<script[^>]+type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.I | re.S)
     types = set()
     for b in blocks:
         types.update(re.findall(r'"@type"\s*:\s*"([^"]+)"', b))
@@ -249,8 +298,10 @@ def tag_text(html: str, tag: str) -> str:
 
 
 def meta(html: str, name: str) -> str:
-    for pat in (rf'<meta[^>]+(?:name|property)=["\']{re.escape(name)}["\'][^>]+content=["\']([^"\']*)',
-                rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:name|property)=["\']{re.escape(name)}["\']'):
+    for pat in (
+        rf'<meta[^>]+(?:name|property)=["\']{re.escape(name)}["\'][^>]+content=["\']([^"\']*)',
+        rf'<meta[^>]+content=["\']([^"\']*)["\'][^>]+(?:name|property)=["\']{re.escape(name)}["\']',
+    ):
         m = re.search(pat, html, re.I)
         if m:
             return m.group(1).strip()
@@ -327,8 +378,18 @@ def blocked_bots(robots: str):
 
 # ---------- checks ----------
 
-def analyze(domain: str, url: str, home_status, html: str,
-            llms_status, llms_text: str, robots_status, robots: str, truncated: bool = False) -> Report:
+
+def analyze(
+    domain: str,
+    url: str,
+    home_status,
+    html: str,
+    llms_status,
+    llms_text: str,
+    robots_status,
+    robots: str,
+    truncated: bool = False,
+) -> Report:
     rep = Report(domain=domain, url=url, http=home_status, truncated=truncated)
     F = rep.findings.append
     walled = home_status in WALL_CODES
@@ -338,29 +399,58 @@ def analyze(domain: str, url: str, home_status, html: str,
         return rep
     if walled:
         # A wall for our client says nothing certain about GPTBot & co. robots.txt still does.
-        F(Finding("homepage_readable", 40, False,
-                  f"HTTP {home_status} for mentionscope's client, so on-page checks were skipped. "
-                  "Bot walls often turn AI crawlers away too; check your firewall/CDN bot settings"))
+        F(
+            Finding(
+                "homepage_readable",
+                40,
+                False,
+                f"HTTP {home_status} for mentionscope's client, so on-page checks were skipped. "
+                "Bot walls often turn AI crawlers away too; check your firewall/CDN bot settings",
+            )
+        )
 
     # llms.txt
     real = llms_status == 200 and llms_text.strip() and "<html" not in llms_text[:300].lower()
-    F(Finding("llms_txt", 20, bool(real),
-              "present" if real else f"missing or not a real map (HTTP {llms_status})"))
+    F(Finding("llms_txt", 20, bool(real), "present" if real else f"missing or not a real map (HTTP {llms_status})"))
 
     # structured data (skipped for a cut-off homepage: the JSON-LD may sit after the cut)
     if not truncated:
         blocks, types = jsonld(html)
-        F(Finding("schema_present", 25, len(blocks) > 0,
-                  f"{len(blocks)} JSON-LD block(s)" if blocks else "no JSON-LD"))
+        F(Finding("schema_present", 25, len(blocks) > 0, f"{len(blocks)} JSON-LD block(s)" if blocks else "no JSON-LD"))
         if blocks:
-            F(Finding("schema_specific", 12, bool(types - GENERIC_SCHEMA),
-                      ", ".join(sorted(types)) or "no @type found"))
-            F(Finding("schema_entity", 8, bool(types & ENTITY_SCHEMA),
-                      "no Organization/LocalBusiness/Person entity" if not types & ENTITY_SCHEMA else "entity declared"))
-            F(Finding("schema_answerable", 6, bool(types & ANSWER_SCHEMA),
-                      "no FAQ/Article/Product/Service markup" if not types & ANSWER_SCHEMA else "answer-type markup found"))
-            F(Finding("entity_sameas", 5, '"sameAs"' in " ".join(blocks),
-                      "no sameAs links tying the entity to its profiles" if '"sameAs"' not in " ".join(blocks) else "sameAs present"))
+            F(
+                Finding(
+                    "schema_specific", 12, bool(types - GENERIC_SCHEMA), ", ".join(sorted(types)) or "no @type found"
+                )
+            )
+            F(
+                Finding(
+                    "schema_entity",
+                    8,
+                    bool(types & ENTITY_SCHEMA),
+                    "no Organization/LocalBusiness/Person entity" if not types & ENTITY_SCHEMA else "entity declared",
+                )
+            )
+            F(
+                Finding(
+                    "schema_answerable",
+                    6,
+                    bool(types & ANSWER_SCHEMA),
+                    "no FAQ/Article/Product/Service markup"
+                    if not types & ANSWER_SCHEMA
+                    else "answer-type markup found",
+                )
+            )
+            F(
+                Finding(
+                    "entity_sameas",
+                    5,
+                    '"sameAs"' in " ".join(blocks),
+                    "no sameAs links tying the entity to its profiles"
+                    if '"sameAs"' not in " ".join(blocks)
+                    else "sameAs present",
+                )
+            )
 
     # robots / AI crawler access
     if robots_status == 200 and robots.strip() and not looks_like_html(robots):
@@ -369,14 +459,31 @@ def analyze(domain: str, url: str, home_status, html: str,
         via_star = [b for b in bots if path_allowed(groups, b)[1] == "*"]
         detail = "open" if not bots else "disallowed: " + ", ".join(bots)
         if via_star:
-            detail += " (via 'User-agent: *')" if len(via_star) == len(bots) else f" ({len(via_star)} via 'User-agent: *')"
+            detail += (
+                " (via 'User-agent: *')" if len(via_star) == len(bots) else f" ({len(via_star)} via 'User-agent: *')"
+            )
         F(Finding("ai_bots_allowed", 15, not bots, detail))
         sbots = [b for b in SEARCH_BOTS if not path_allowed(groups, b)[0]]
-        F(Finding("search_bots_allowed", 15, not sbots,
-                  "open" if not sbots else "disallowed: " + ", ".join(sbots)
-                  + " (Google AI Overviews and ChatGPT search rely on these indexes)"))
-        F(Finding("sitemap_declared", 4, bool(re.search(r"(?im)^\s*sitemap:", robots)),
-                  "Sitemap line present" if re.search(r"(?im)^\s*sitemap:", robots) else "no Sitemap line in robots.txt"))
+        F(
+            Finding(
+                "search_bots_allowed",
+                15,
+                not sbots,
+                "open"
+                if not sbots
+                else "disallowed: "
+                + ", ".join(sbots)
+                + " (Google AI Overviews and ChatGPT search rely on these indexes)",
+            )
+        )
+        F(
+            Finding(
+                "sitemap_declared",
+                4,
+                bool(re.search(r"(?im)^\s*sitemap:", robots)),
+                "Sitemap line present" if re.search(r"(?im)^\s*sitemap:", robots) else "no Sitemap line in robots.txt",
+            )
+        )
     else:
         why = "returns an HTML page" if robots_status == 200 and looks_like_html(robots) else f"HTTP {robots_status}"
         F(Finding("robots_txt", 4, False, f"no real robots.txt ({why})"))
@@ -386,34 +493,70 @@ def analyze(domain: str, url: str, home_status, html: str,
     # on-page basics
     title = tag_text(html, "title")
     weak = title.lower() in {"home", "index", "untitled", "welcome", "homepage", "default"}
-    F(Finding("title", 8, len(title) >= 4 and not weak,
-              f"{len(title)} chars" + (" (generic)" if weak else "")))
+    F(Finding("title", 8, len(title) >= 4 and not weak, f"{len(title)} chars" + (" (generic)" if weak else "")))
     desc = meta(html, "description")
     F(Finding("meta_description", 6, len(desc) >= 50, f"{len(desc)} chars"))
     h1 = tag_text(html, "h1")
     F(Finding("h1", 6, bool(h1), h1[:80] or "no H1"))
-    F(Finding("canonical", 3, bool(re.search(r'<link[^>]+rel=["\']canonical["\']', html, re.I)),
-              "canonical link present" if re.search(r'<link[^>]+rel=["\']canonical["\']', html, re.I) else "no canonical link"))
-    F(Finding("html_lang", 2, bool(re.search(r"<html[^>]+lang=", html, re.I)),
-              "lang attribute set" if re.search(r"<html[^>]+lang=", html, re.I) else "no lang attribute"))
-    F(Finding("open_graph", 2, bool(meta(html, "og:title")),
-              "og:title present" if meta(html, "og:title") else "no Open Graph tags"))
+    F(
+        Finding(
+            "canonical",
+            3,
+            bool(re.search(r'<link[^>]+rel=["\']canonical["\']', html, re.I)),
+            "canonical link present"
+            if re.search(r'<link[^>]+rel=["\']canonical["\']', html, re.I)
+            else "no canonical link",
+        )
+    )
+    F(
+        Finding(
+            "html_lang",
+            2,
+            bool(re.search(r"<html[^>]+lang=", html, re.I)),
+            "lang attribute set" if re.search(r"<html[^>]+lang=", html, re.I) else "no lang attribute",
+        )
+    )
+    F(
+        Finding(
+            "open_graph",
+            2,
+            bool(meta(html, "og:title")),
+            "og:title present" if meta(html, "og:title") else "no Open Graph tags",
+        )
+    )
 
     # a visible or machine-readable "last updated" date
-    dated = bool(re.search(r'"dateModified"\s*:', html)) or bool(meta(html, "article:modified_time")) \
-        or bool(meta(html, "og:updated_time")) or bool(re.search(r"<time[^>]+datetime=", html, re.I)) \
+    dated = (
+        bool(re.search(r'"dateModified"\s*:', html))
+        or bool(meta(html, "article:modified_time"))
+        or bool(meta(html, "og:updated_time"))
+        or bool(re.search(r"<time[^>]+datetime=", html, re.I))
         or bool(re.search(r"(?i)(last updated|updated on|son güncelleme|güncellenme tarihi)", html))
-    F(Finding("freshness_signal", 2, dated,
-              "a last-updated date is present" if dated else
-              "no last-updated date (dateModified, <time> or a visible 'Updated' line)"))
+    )
+    F(
+        Finding(
+            "freshness_signal",
+            2,
+            dated,
+            "a last-updated date is present"
+            if dated
+            else "no last-updated date (dateModified, <time> or a visible 'Updated' line)",
+        )
+    )
 
     # what a non-JS crawler sees
     tl = visible_text_len(html)
     if tl >= 600:
         F(Finding("server_rendered", 15, True, f"{tl} chars of text in raw HTML"))
     elif JS_APP.search(html) or len(re.findall(r"<script\b", html, re.I)) >= 4:
-        F(Finding("server_rendered", 15, False,
-                  f"{tl} chars of text in raw HTML and an app shell; likely JS-rendered, so crawlers may see an empty page"))
+        F(
+            Finding(
+                "server_rendered",
+                15,
+                False,
+                f"{tl} chars of text in raw HTML and an app shell; likely JS-rendered, so crawlers may see an empty page",
+            )
+        )
     else:
         F(Finding("content_depth", 6, False, f"only {tl} chars of text on the homepage; little for an AI to quote"))
     return rep
@@ -436,7 +579,26 @@ def scan(target: str) -> Report:
     return analyze(host, page, status, html, ls, lt, rs, rt, truncated=cut)
 
 
-CHECKS = ["reachable", "homepage_readable", "llms_txt", "schema_present", "schema_specific", "schema_entity",
-          "schema_answerable", "entity_sameas", "ai_bots_allowed", "sitemap_declared",
-          "robots_txt", "search_bots_allowed", "freshness_signal", "title", "meta_description", "h1", "canonical", "html_lang",
-          "open_graph", "server_rendered", "content_depth"]
+CHECKS = [
+    "reachable",
+    "homepage_readable",
+    "llms_txt",
+    "schema_present",
+    "schema_specific",
+    "schema_entity",
+    "schema_answerable",
+    "entity_sameas",
+    "ai_bots_allowed",
+    "sitemap_declared",
+    "robots_txt",
+    "search_bots_allowed",
+    "freshness_signal",
+    "title",
+    "meta_description",
+    "h1",
+    "canonical",
+    "html_lang",
+    "open_graph",
+    "server_rendered",
+    "content_depth",
+]

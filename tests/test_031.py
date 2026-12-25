@@ -1,4 +1,5 @@
 """Tests for the 0.3.1 fixes: budget reservation, unbranded-only tables, truncated pages, IDN hosts, CLI details."""
+
 import contextlib
 import io
 import json
@@ -41,13 +42,14 @@ def counting_chat(costs, delay=0.01, wait_for=0):
                 st["started_before_first_done"] += 1
         time.sleep(delay)
         end = time.time() + 5
-        while st["n"] < wait_for and time.time() < end:   # hold the first call until others have started
+        while st["n"] < wait_for and time.time() < end:  # hold the first call until others have started
             time.sleep(0.001)
         with lock:
             st["active"] -= 1
             st["done"] += 1
         c = costs[model] if isinstance(costs, dict) else costs[i % len(costs)] if isinstance(costs, list) else costs
         return EMPTY, [], c
+
     chat_fn.st = st
     return chat_fn
 
@@ -58,8 +60,18 @@ class BudgetIsACap(unittest.TestCase):
         self.qs = [f"question {i}" for i in range(30)]
 
     def go(self, chat, budget, workers=6, models=("m1", "m2"), catalog=None, qs=None):
-        v.run(qs or self.qs, list(models), BRAND, self.out, "list", budget=budget, workers=workers,
-              chat_fn=chat, log=QUIET, catalog=catalog)
+        v.run(
+            qs or self.qs,
+            list(models),
+            BRAND,
+            self.out,
+            "list",
+            budget=budget,
+            workers=workers,
+            chat_fn=chat,
+            log=QUIET,
+            catalog=catalog,
+        )
         return v.load_results(self.out)
 
     def test_constant_cost_never_passes_the_budget(self):
@@ -106,6 +118,7 @@ class BudgetIsACap(unittest.TestCase):
     def test_other_models_keep_going_when_one_reports_no_cost(self):
         def chat(key, model, messages, web=False, max_tokens=300):
             return EMPTY, [], (None if model == "silent" else 0.01)
+
         v.run(self.qs[:10], ["silent", "m2"], BRAND, self.out, "list", budget=1.0, workers=4, chat_fn=chat, log=QUIET)
         by = {}
         for r in v.load_results(self.out):
@@ -174,8 +187,9 @@ class BudgetIsACap(unittest.TestCase):
             workers = rng.choice((1, 2, 6, 12))
             seeded = case % 2 == 0
             cat = {m: {"pricing": {"request": str(prices[m] / 2)}} for m in names} if seeded else None
-            recs = self.go(counting_chat(prices, delay=0.0), budget, workers=workers, models=names, catalog=cat,
-                           qs=self.qs[:15])
+            recs = self.go(
+                counting_chat(prices, delay=0.0), budget, workers=workers, models=names, catalog=cat, qs=self.qs[:15]
+            )
             spent = sum(r["cost"] for r in recs)
             limit = budget if seeded else budget + max(prices.values())  # unseeded: a model's first call
             self.assertLessEqual(spent, limit + 1e-9, (case, seeded, prices, budget, workers))
@@ -190,8 +204,8 @@ class UnbrandedOnly(unittest.TestCase):
         res = []
         for run in range(5):
             for i in range(10):
-                res.append(rec("m1", f"best plumber {i}?", ["X"], run))          # never named
-            res.append(rec("m1", "Acme reviews", ["Acme"], run))                 # branded: always named
+                res.append(rec("m1", f"best plumber {i}?", ["X"], run))  # never named
+            res.append(rec("m1", "Acme reviews", ["Acme"], run))  # branded: always named
             res.append(rec("m2", "best plumber 0?", ["Acme"] if run < 3 else ["X"], run))
             res.append(rec("m2", "Is Acme good?", ["Acme"], run))
         return res
@@ -211,8 +225,9 @@ class UnbrandedOnly(unittest.TestCase):
 
     def test_compare_tiers_and_lists_ignore_branded_pairs(self):
         before = [rec("m", f"q{i}", ["X"]) for i in range(10)] + [rec("m", "Acme reviews", ["Acme"])]
-        after = [rec("m", f"q{i}", ["Acme"] if i < 4 else ["X"]) for i in range(10)] + \
-                [rec("m", "Acme reviews", ["X"])]  # a branded pair that got worse
+        after = [rec("m", f"q{i}", ["Acme"] if i < 4 else ["X"]) for i in range(10)] + [
+            rec("m", "Acme reviews", ["X"])
+        ]  # a branded pair that got worse
         d = v.compare_data(before, after, BRAND)
         self.assertEqual((d["pairs"], d["unbranded_pairs"]), (11, 10))
         self.assertEqual(sum(d["tiers"]["before"].values()), 10)
@@ -226,8 +241,9 @@ class UnbrandedOnly(unittest.TestCase):
 
 class SmallSampleMarker(unittest.TestCase):
     def test_per_model_rates_under_30_are_marked_once(self):
-        res = [rec("m1", f"q{i}", ["X"], 0) for i in range(5)] + [rec("m2", f"q{i}", ["X"], r)
-                                                                   for i in range(10) for r in range(4)]
+        res = [rec("m1", f"q{i}", ["X"], 0) for i in range(5)] + [
+            rec("m2", f"q{i}", ["X"], r) for i in range(10) for r in range(4)
+        ]
         md = v.report_md(v.summarize(res, BRAND), BRAND)
         self.assertIn("n=5) *", md)
         self.assertIn("n=40)", md)
@@ -273,6 +289,7 @@ class TruncatedPages(unittest.TestCase):
             if url.endswith(("/robots.txt", "/sitemap.xml")):
                 return 404, url, b"", ""
             return 200, url, body, "text/html"
+
         return f
 
     def test_oversized_page_is_marked_and_not_scored(self):
@@ -304,6 +321,7 @@ class TruncatedPages(unittest.TestCase):
         def urlopen(req, timeout=0, context=None):
             seen["url"] = req.full_url
             return FakeResp(b"x" * 10)
+
         with mock.patch.object(scanner.urllib.request, "urlopen", urlopen):
             scanner.fetch_raw("https://x.test/")
         self.assertEqual(seen["url"], "https://x.test/")
@@ -312,9 +330,10 @@ class TruncatedPages(unittest.TestCase):
 class Idn(unittest.TestCase):
     def test_normalize_gives_readable_name_and_wire_urls(self):
         self.assertEqual(normalize("bücher.de"), ("bücher.de", "https://xn--bcher-kva.de", "https://xn--bcher-kva.de/"))
-        self.assertEqual(normalize("Bücher.DE/über uns?q=ä b"),
-                         ("bücher.de", "https://xn--bcher-kva.de",
-                          "https://xn--bcher-kva.de/%C3%BCber%20uns?q=%C3%A4%20b"))
+        self.assertEqual(
+            normalize("Bücher.DE/über uns?q=ä b"),
+            ("bücher.de", "https://xn--bcher-kva.de", "https://xn--bcher-kva.de/%C3%BCber%20uns?q=%C3%A4%20b"),
+        )
         h, o, p = normalize("https://президент.рф:8443/о-нас")
         self.assertEqual(h, "президент.рф:8443")
         self.assertEqual(o, "https://xn--d1abbgf6aiiy.xn--p1ai:8443")
@@ -333,6 +352,7 @@ class Idn(unittest.TestCase):
         def urlopen(req, timeout=0, context=None):
             seen.append(req.full_url)
             return FakeResp()
+
         with mock.patch.object(scanner.urllib.request, "urlopen", urlopen):
             scanner.fetch("https://bücher.de/über?q=ä")
             scanner.fetch_raw("https://президент.рф/")
@@ -344,6 +364,7 @@ class Idn(unittest.TestCase):
         def fake_fetch(url):
             asked.append(url)
             return 200, url, "<html lang=en><head><title>Bücher Shop</title></head><body><h1>x</h1></body></html>"
+
         with mock.patch.object(scanner, "fetch", fake_fetch):
             rep = scanner.scan("bücher.de")
         self.assertEqual(rep.domain, "bücher.de")
@@ -356,6 +377,7 @@ class Idn(unittest.TestCase):
         def f(url):
             body = site.get(url)
             return (200, url, body.encode(), "text/html") if body else (404, url, b"", "")
+
         r = P.audit("bücher.de", limit=3, fetcher=f)
         self.assertEqual(r["site"], "bücher.de")
         self.assertEqual(len(r["pages"]), 1)
@@ -396,7 +418,9 @@ class CliBits(unittest.TestCase):
         p = os.path.join(d, "facts.json")
         with open(p, "w", encoding="utf-8", newline="\n") as f:
             f.write(out)
-        self.assertEqual(sorted(fixgen.write_all(p, os.path.join(d, "o"))), ["llms.txt", "robots-ai.txt", "schema.html"])
+        self.assertEqual(
+            sorted(fixgen.write_all(p, os.path.join(d, "o"))), ["llms.txt", "robots-ai.txt", "schema.html"]
+        )
 
     def test_fix_without_arguments_is_a_plain_error(self):
         code, out, err = run_cli("fix")
@@ -410,7 +434,7 @@ class CliBits(unittest.TestCase):
         with open(os.path.join(ROOT, "pyproject.toml"), encoding="utf-8") as f:
             toml = f.read()
         self.assertIn("hatchling.build", toml)
-        self.assertIn('packages = ["mentionscope"]', toml)   # the wheel takes the whole package, data folder included
+        self.assertIn('packages = ["mentionscope"]', toml)  # the wheel takes the whole package, data folder included
         self.assertTrue(os.path.exists(os.path.join(ROOT, "mentionscope", "data", "facts.example.json")))
         self.assertTrue(os.path.exists(os.path.join(ROOT, "mentionscope", "data", "__init__.py")))
 
@@ -431,8 +455,12 @@ class NoClientNames(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("MENTIONSCOPE_PRIVATE_NAMES"), "MENTIONSCOPE_PRIVATE_NAMES not set")
     def test_tree_has_no_client_names(self):
         from mentionscope.textio import read_text
-        names = [n.strip().lower() for n in read_text(os.environ["MENTIONSCOPE_PRIVATE_NAMES"]).splitlines()
-                 if n.strip() and not n.startswith("#")]
+
+        names = [
+            n.strip().lower()
+            for n in read_text(os.environ["MENTIONSCOPE_PRIVATE_NAMES"]).splitlines()
+            if n.strip() and not n.startswith("#")
+        ]
         self.assertTrue(names)
         for base in ("mentionscope", "tests", "skills", "examples", ".claude-plugin", ".github"):
             for dp, _, fs in os.walk(os.path.join(ROOT, base)):
@@ -452,12 +480,14 @@ class NoClientNames(unittest.TestCase):
 class SmallFixes(unittest.TestCase):
     def test_user_agent_follows_the_version(self):
         from mentionscope import __version__
+
         self.assertIn(f"mentionscope/{__version__} ", scanner.UA)
         self.assertIn(f"mentionscope/{__version__} ", v.UA)
 
     def test_readable_url(self):
-        self.assertEqual(scanner.readable_url("https://xn--bcher-kva.de/%C3%BCber?q=%C3%A4"),
-                         "https://bücher.de/über?q=ä")
+        self.assertEqual(
+            scanner.readable_url("https://xn--bcher-kva.de/%C3%BCber?q=%C3%A4"), "https://bücher.de/über?q=ä"
+        )
         self.assertEqual(scanner.readable_url("https://acme.com/a%20b?x=1"), "https://acme.com/a%20b?x=1")
         self.assertEqual(scanner.readable_url("https://acme.com:8443/"), "https://acme.com:8443/")
 
@@ -467,6 +497,7 @@ class SmallFixes(unittest.TestCase):
         def f(url):
             body = site.get(url)
             return (200, url, body.encode(), "text/html") if body else (404, url, b"", "")
+
         r = P.audit("bücher.de", limit=2, fetcher=f)
         self.assertIn("https://bücher.de/", P.render_table(r))
         self.assertNotIn("xn--", P.render_table(r))
@@ -474,8 +505,11 @@ class SmallFixes(unittest.TestCase):
         self.assertIn("xn--bcher-kva.de", json.dumps(r))
 
     def test_a_given_page_url_comes_first_even_with_limit_1(self):
-        f = lambda u: (200, u, GOOD_PAGE.encode(), "text/html") if not u.endswith(("robots.txt", "sitemap.xml")) \
+        f = lambda u: (
+            (200, u, GOOD_PAGE.encode(), "text/html")
+            if not u.endswith(("robots.txt", "sitemap.xml"))
             else (404, u, b"", "")
+        )
         _, urls, _ = P.discover("https://acme.test/blog/post-1", 1, f)
         self.assertEqual(urls, ["https://acme.test/blog/post-1"])
         _, urls, _ = P.discover("https://acme.test/blog/post-1", 2, f)
@@ -485,10 +519,16 @@ class SmallFixes(unittest.TestCase):
         body = big_page(30_000)
 
         def urlopen(req, timeout=0, context=None):
-            return FakeResp(body[:20_000] if req.full_url.endswith("/") and "llms" not in req.full_url
-                            and "robots" not in req.full_url else b"")
-        with mock.patch.object(scanner, "MAX_BYTES", 20_000), \
-                mock.patch.object(scanner.urllib.request, "urlopen", urlopen):
+            return FakeResp(
+                body[:20_000]
+                if req.full_url.endswith("/") and "llms" not in req.full_url and "robots" not in req.full_url
+                else b""
+            )
+
+        with (
+            mock.patch.object(scanner, "MAX_BYTES", 20_000),
+            mock.patch.object(scanner.urllib.request, "urlopen", urlopen),
+        ):
             rep = scanner.scan("big.test")
         self.assertTrue(rep.truncated)
         self.assertTrue(rep.to_dict()["truncated"])
@@ -511,7 +551,9 @@ class SmallFixes(unittest.TestCase):
         self.assertEqual(err.lower().count("not found"), 1, err)
 
 
-GOOD_PAGE = "<!doctype html><html lang=en><head><title>T</title></head><body><main><h1>Hi</h1><p>text</p></main></body></html>"
+GOOD_PAGE = (
+    "<!doctype html><html lang=en><head><title>T</title></head><body><main><h1>Hi</h1><p>text</p></main></body></html>"
+)
 
 
 if __name__ == "__main__":

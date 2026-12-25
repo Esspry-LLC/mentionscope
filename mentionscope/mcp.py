@@ -7,6 +7,7 @@ on every request, server/discover). Keys are read from the environment only, nev
 Spec: https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio
       https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle
 """
+
 from __future__ import annotations
 
 import io
@@ -32,9 +33,13 @@ META_SERVER = "io.modelcontextprotocol/serverInfo"
 PARSE_ERROR, INVALID_REQUEST, METHOD_NOT_FOUND, INVALID_PARAMS, INTERNAL_ERROR = -32700, -32600, -32601, -32602, -32603
 UNSUPPORTED_VERSION = -32022
 
-SERVER_INFO = {"name": "mentionscope", "title": "mentionscope", "version": __version__,
-               "description": "Open-source GEO tool: can AI crawlers read a site, do AI models recommend a brand.",
-               "websiteUrl": "https://github.com/Esspry-LLC/mentionscope"}
+SERVER_INFO = {
+    "name": "mentionscope",
+    "title": "mentionscope",
+    "version": __version__,
+    "description": "Open-source GEO tool: can AI crawlers read a site, do AI models recommend a brand.",
+    "websiteUrl": "https://github.com/Esspry-LLC/mentionscope",
+}
 
 INSTRUCTIONS = (
     "mentionscope measures and improves how AI search engines see a site. Free tools: scan, pages, questions, "
@@ -42,10 +47,12 @@ INSTRUCTIONS = (
     "always run estimate first, show the user the cost, and call visibility_start only after the user has said yes "
     "to that amount, with confirm_spend=true and budget_usd set to the agreed amount. Keys come from the server's "
     "environment variables; never ask the user to paste a key into a tool argument. visibility_start returns a "
-    "job_id at once: poll visibility_status, then read visibility_report.")
+    "job_id at once: poll visibility_status, then read visibility_report."
+)
 
 
 # ---------- tiny JSON Schema checker (just what the tool schemas use) ----------
+
 
 def _type_ok(v, t):
     if t == "string":
@@ -114,20 +121,29 @@ def _check(s, v, name):
 
 # ---------- tool definitions ----------
 
+
 def _obj(props, required=()):
     return {"type": "object", "properties": props, "required": list(required), "additionalProperties": False}
 
 
 STR = {"type": "string", "minLength": 1}
 STRS = {"type": "array", "items": {"type": "string"}}
-QUESTIONS = {"description": "The buyer questions: a list of strings, or the path of a text file with one question per line.",
-             "oneOf": [{"type": "array", "items": {"type": "string"}, "minItems": 1}, {"type": "string", "minLength": 1}]}
-MODELS = {"type": "string", "default": "default",
-          "description": "'default' (7 models, list mode), 'live' (web-search models), 'free', or a comma list of model ids. "
-                         "A bare id goes to OpenRouter; openai:, anthropic:, gemini:, perplexity:, xai:, deepseek:, groq:, "
-                         "mistral: go to that vendor; local: to a local server."}
-PRICE = {"type": "array", "items": {"type": "string"},
-         "description": "Optional MODEL=IN,OUT overrides, USD per 1M input and output tokens, e.g. 'openai:gpt-x=2.5,10'."}
+QUESTIONS = {
+    "description": "The buyer questions: a list of strings, or the path of a text file with one question per line.",
+    "oneOf": [{"type": "array", "items": {"type": "string"}, "minItems": 1}, {"type": "string", "minLength": 1}],
+}
+MODELS = {
+    "type": "string",
+    "default": "default",
+    "description": "'default' (7 models, list mode), 'live' (web-search models), 'free', or a comma list of model ids. "
+    "A bare id goes to OpenRouter; openai:, anthropic:, gemini:, perplexity:, xai:, deepseek:, groq:, "
+    "mistral: go to that vendor; local: to a local server.",
+}
+PRICE = {
+    "type": "array",
+    "items": {"type": "string"},
+    "description": "Optional MODEL=IN,OUT overrides, USD per 1M input and output tokens, e.g. 'openai:gpt-x=2.5,10'.",
+}
 BRANDING = {
     "brand": {"type": "string", "minLength": 1, "description": "Brand name, e.g. 'Acme Plumbing'."},
     "aliases": {"type": "array", "items": {"type": "string"}, "description": "Other spellings of the brand."},
@@ -136,93 +152,191 @@ BRANDING = {
 
 
 def _ann(title, read_only, open_world, idempotent=True):
-    return {"title": title, "readOnlyHint": read_only, "destructiveHint": False,
-            "idempotentHint": idempotent, "openWorldHint": open_world}
+    return {
+        "title": title,
+        "readOnlyHint": read_only,
+        "destructiveHint": False,
+        "idempotentHint": idempotent,
+        "openWorldHint": open_world,
+    }
 
 
 TOOLS = [
-    {"name": "scan", "title": "Scan a site for AI-crawler readiness",
-     "description": "Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: "
-                    "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Makes plain GET requests to the "
-                    "site you name. Free; needs no key. Returns a readiness score 0-100 and the failed checks.",
-     "inputSchema": _obj({"target": {**STR, "description": "Domain or URL, e.g. acme.com"}}, ["target"]),
-     "annotations": _ann("Scan a site for AI-crawler readiness", True, True)},
-    {"name": "pages", "title": "Audit how citable a site's pages are",
-     "description": "Read up to `limit` pages of a site (from its sitemap) and score how easy each is for an AI answer to quote: "
-                    "direct opening answer, question headings, sources, dates, authorship, schema. Plain GET requests to the "
-                    "site you name, can take 30 seconds or more on big sites. Free; needs no key.",
-     "inputSchema": _obj({"target": {**STR, "description": "Domain or page URL, e.g. acme.com"},
-                          "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 10,
-                                    "description": "Pages to audit (1-50)."}}, ["target"]),
-     "annotations": _ann("Audit how citable a site's pages are", True, True)},
-    {"name": "questions", "title": "Build buyer questions",
-     "description": "Expand services x places x intents into the plain questions buyers type into AI assistants. "
-                    "No network, no files written. Free. Feed the result to estimate and visibility_start.",
-     "inputSchema": _obj({"services": {"type": "array", "items": STR, "minItems": 1,
-                                       "description": "e.g. ['emergency plumber']"},
-                          "places": STRS, "brand": {"type": "string"}, "competitors": STRS, "problems": STRS,
-                          "audiences": STRS, "lang": {"type": "string", "enum": ["en", "tr"], "default": "en"}},
-                         ["services"]),
-     "annotations": _ann("Build buyer questions", True, False)},
-    {"name": "fix", "title": "Write llms.txt, JSON-LD and robots.txt block",
-     "description": "From a facts object (name, url, services, faqs, ...; see the example in the README) write llms.txt, "
-                    "schema.html (JSON-LD) and robots-ai.txt into out_dir. Writes three local files; refuses to overwrite "
-                    "existing ones unless overwrite=true. Returns the list of files written. Free.",
-     "inputSchema": _obj({"facts": {"type": "object", "description": "The facts: name and url are required."},
-                          "facts_path": {"type": "string", "description": "Alternative to facts: path of a facts.json file inside the working folder."},
-                          "out_dir": {**STR, "description": "Folder to write into (created if missing): a relative path inside the "
-                                                "server's working folder, no '..'."},
-                          "overwrite": {"type": "boolean", "default": False}}, ["out_dir"]),
-     "annotations": _ann("Write llms.txt, JSON-LD and robots.txt block", False, False)},
-    {"name": "estimate", "title": "Estimate the cost of a visibility run",
-     "description": "Price a visibility run before spending anything: questions x models x runs from OpenRouter's public price "
-                    "list (and --price overrides). Free, needs no key. ALWAYS call this and show the user the cost before "
-                    "visibility_start.",
-     "inputSchema": _obj({"questions": QUESTIONS, "models": MODELS,
-                          "mode": {"type": "string", "enum": ["list", "live"], "description": "Default: live for models='live', else list."},
-                          "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1}, "price": PRICE},
-                         ["questions"]),
-     "annotations": _ann("Estimate the cost of a visibility run", True, True)},
-    {"name": "visibility_start", "title": "Start a visibility measurement (SPENDS MONEY)",
-     "description": "SPENDS REAL MONEY on model APIs (up to budget_usd). Asks AI models the questions in a background job and "
-                    "records whether they recommend the brand. You MUST first call estimate, show the user the cost, and get "
-                    "their explicit yes; only then call this with confirm_spend=true and budget_usd set to the agreed amount. "
-                    "The run stops before the next call could pass the budget. Returns a job_id immediately; poll "
-                    "visibility_status. Re-running with the same out file resumes and never pays twice for an answer. "
-                    "Keys come from the server's environment, not from arguments.",
-     "inputSchema": _obj({"questions": QUESTIONS, **BRANDING, "models": MODELS,
-                          "mode": {"type": "string", "enum": ["list", "live"]},
-                          "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1},
-                          "budget_usd": {"type": "number", "minimum": 0.0001,
-                                         "description": "Spending cap in USD, the amount the user agreed to."},
-                          "confirm_spend": {"type": "boolean",
-                                            "description": "Must be true, and only after the user agreed to the cost."},
-                          "price": PRICE,
-                          "extract_model": {"type": "string", "description": "Live mode only: model that extracts names from answers, "
-                                            "e.g. openrouter:<id>. Default: the answering model itself, so answer text goes only "
-                                            "to providers you named."},
-                          "out": {"type": "string", "description": "Results file: a relative path ending in .jsonl inside the server's "
-                                  "working folder, new or an earlier mentionscope results file (it is appended to). Default: a new file."}},
-                         ["questions", "brand", "models", "budget_usd", "confirm_spend"]),
-     "annotations": _ann("Start a visibility measurement (SPENDS MONEY)", False, True, False)},
-    {"name": "visibility_status", "title": "Check a visibility job",
-     "description": "Progress of a job from visibility_start: state (running, finished, stopped, failed), done and total answers, "
-                    "spent_usd, budget_usd and a message. Free, instant.",
-     "inputSchema": _obj({"job_id": STR}, ["job_id"]),
-     "annotations": _ann("Check a visibility job", True, False)},
-    {"name": "visibility_report", "title": "Report on visibility results",
-     "description": "Markdown report plus the JSON summary (mention rate with 95% interval, per model, share of voice, "
-                    "competitors named instead, cited sites) from a job or a results file. Reads only. Free.",
-     "inputSchema": _obj({"job_id": {"type": "string"}, "results": {"type": "string", "description": "Path of a results .jsonl file."},
-                          **{k: v for k, v in BRANDING.items()}}, []),
-     "annotations": _ann("Report on visibility results", True, False)},
-    {"name": "compare", "title": "Compare two visibility runs",
-     "description": "Before/after on the model+question pairs both runs share, with a significance test per line "
-                    "('real change (p<0.05)' or 'within noise'). Reads two results files; writes nothing. Free.",
-     "inputSchema": _obj({"before": {**STR, "description": "Path of the earlier results file."},
-                          "after": {**STR, "description": "Path of the later results file."}, **BRANDING},
-                         ["before", "after", "brand"]),
-     "annotations": _ann("Compare two visibility runs", True, False)},
+    {
+        "name": "scan",
+        "title": "Scan a site for AI-crawler readiness",
+        "description": "Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: "
+        "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Makes plain GET requests to the "
+        "site you name. Free; needs no key. Returns a readiness score 0-100 and the failed checks.",
+        "inputSchema": _obj({"target": {**STR, "description": "Domain or URL, e.g. acme.com"}}, ["target"]),
+        "annotations": _ann("Scan a site for AI-crawler readiness", True, True),
+    },
+    {
+        "name": "pages",
+        "title": "Audit how citable a site's pages are",
+        "description": "Read up to `limit` pages of a site (from its sitemap) and score how easy each is for an AI answer to quote: "
+        "direct opening answer, question headings, sources, dates, authorship, schema. Plain GET requests to the "
+        "site you name, can take 30 seconds or more on big sites. Free; needs no key.",
+        "inputSchema": _obj(
+            {
+                "target": {**STR, "description": "Domain or page URL, e.g. acme.com"},
+                "limit": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 50,
+                    "default": 10,
+                    "description": "Pages to audit (1-50).",
+                },
+            },
+            ["target"],
+        ),
+        "annotations": _ann("Audit how citable a site's pages are", True, True),
+    },
+    {
+        "name": "questions",
+        "title": "Build buyer questions",
+        "description": "Expand services x places x intents into the plain questions buyers type into AI assistants. "
+        "No network, no files written. Free. Feed the result to estimate and visibility_start.",
+        "inputSchema": _obj(
+            {
+                "services": {"type": "array", "items": STR, "minItems": 1, "description": "e.g. ['emergency plumber']"},
+                "places": STRS,
+                "brand": {"type": "string"},
+                "competitors": STRS,
+                "problems": STRS,
+                "audiences": STRS,
+                "lang": {"type": "string", "enum": ["en", "tr"], "default": "en"},
+            },
+            ["services"],
+        ),
+        "annotations": _ann("Build buyer questions", True, False),
+    },
+    {
+        "name": "fix",
+        "title": "Write llms.txt, JSON-LD and robots.txt block",
+        "description": "From a facts object (name, url, services, faqs, ...; see the example in the README) write llms.txt, "
+        "schema.html (JSON-LD) and robots-ai.txt into out_dir. Writes three local files; refuses to overwrite "
+        "existing ones unless overwrite=true. Returns the list of files written. Free.",
+        "inputSchema": _obj(
+            {
+                "facts": {"type": "object", "description": "The facts: name and url are required."},
+                "facts_path": {
+                    "type": "string",
+                    "description": "Alternative to facts: path of a facts.json file inside the working folder.",
+                },
+                "out_dir": {
+                    **STR,
+                    "description": "Folder to write into (created if missing): a relative path inside the "
+                    "server's working folder, no '..'.",
+                },
+                "overwrite": {"type": "boolean", "default": False},
+            },
+            ["out_dir"],
+        ),
+        "annotations": _ann("Write llms.txt, JSON-LD and robots.txt block", False, False),
+    },
+    {
+        "name": "estimate",
+        "title": "Estimate the cost of a visibility run",
+        "description": "Price a visibility run before spending anything: questions x models x runs from OpenRouter's public price "
+        "list (and --price overrides). Free, needs no key. ALWAYS call this and show the user the cost before "
+        "visibility_start.",
+        "inputSchema": _obj(
+            {
+                "questions": QUESTIONS,
+                "models": MODELS,
+                "mode": {
+                    "type": "string",
+                    "enum": ["list", "live"],
+                    "description": "Default: live for models='live', else list.",
+                },
+                "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1},
+                "price": PRICE,
+            },
+            ["questions"],
+        ),
+        "annotations": _ann("Estimate the cost of a visibility run", True, True),
+    },
+    {
+        "name": "visibility_start",
+        "title": "Start a visibility measurement (SPENDS MONEY)",
+        "description": "SPENDS REAL MONEY on model APIs (up to budget_usd). Asks AI models the questions in a background job and "
+        "records whether they recommend the brand. You MUST first call estimate, show the user the cost, and get "
+        "their explicit yes; only then call this with confirm_spend=true and budget_usd set to the agreed amount. "
+        "The run stops before the next call could pass the budget. Returns a job_id immediately; poll "
+        "visibility_status. Re-running with the same out file resumes and never pays twice for an answer. "
+        "Keys come from the server's environment, not from arguments.",
+        "inputSchema": _obj(
+            {
+                "questions": QUESTIONS,
+                **BRANDING,
+                "models": MODELS,
+                "mode": {"type": "string", "enum": ["list", "live"]},
+                "runs": {"type": "integer", "minimum": 1, "maximum": 50, "default": 1},
+                "budget_usd": {
+                    "type": "number",
+                    "minimum": 0.0001,
+                    "description": "Spending cap in USD, the amount the user agreed to.",
+                },
+                "confirm_spend": {
+                    "type": "boolean",
+                    "description": "Must be true, and only after the user agreed to the cost.",
+                },
+                "price": PRICE,
+                "extract_model": {
+                    "type": "string",
+                    "description": "Live mode only: model that extracts names from answers, "
+                    "e.g. openrouter:<id>. Default: the answering model itself, so answer text goes only "
+                    "to providers you named.",
+                },
+                "out": {
+                    "type": "string",
+                    "description": "Results file: a relative path ending in .jsonl inside the server's "
+                    "working folder, new or an earlier mentionscope results file (it is appended to). Default: a new file.",
+                },
+            },
+            ["questions", "brand", "models", "budget_usd", "confirm_spend"],
+        ),
+        "annotations": _ann("Start a visibility measurement (SPENDS MONEY)", False, True, False),
+    },
+    {
+        "name": "visibility_status",
+        "title": "Check a visibility job",
+        "description": "Progress of a job from visibility_start: state (running, finished, stopped, failed), done and total answers, "
+        "spent_usd, budget_usd and a message. Free, instant.",
+        "inputSchema": _obj({"job_id": STR}, ["job_id"]),
+        "annotations": _ann("Check a visibility job", True, False),
+    },
+    {
+        "name": "visibility_report",
+        "title": "Report on visibility results",
+        "description": "Markdown report plus the JSON summary (mention rate with 95% interval, per model, share of voice, "
+        "competitors named instead, cited sites) from a job or a results file. Reads only. Free.",
+        "inputSchema": _obj(
+            {
+                "job_id": {"type": "string"},
+                "results": {"type": "string", "description": "Path of a results .jsonl file."},
+                **{k: v for k, v in BRANDING.items()},
+            },
+            [],
+        ),
+        "annotations": _ann("Report on visibility results", True, False),
+    },
+    {
+        "name": "compare",
+        "title": "Compare two visibility runs",
+        "description": "Before/after on the model+question pairs both runs share, with a significance test per line "
+        "('real change (p<0.05)' or 'within noise'). Reads two results files; writes nothing. Free.",
+        "inputSchema": _obj(
+            {
+                "before": {**STR, "description": "Path of the earlier results file."},
+                "after": {**STR, "description": "Path of the later results file."},
+                **BRANDING,
+            },
+            ["before", "after", "brand"],
+        ),
+        "annotations": _ann("Compare two visibility runs", True, False),
+    },
 ]
 TOOL_BY_NAME = {t["name"]: t for t in TOOLS}
 
@@ -243,6 +357,7 @@ class ToolError(Exception):
 
 
 # ---------- the server ----------
+
 
 class Server:
     def __init__(self, chat_fn=None, catalog_fn=None, scan_fn=None, audit_fn=None, log=None, root=None):
@@ -265,12 +380,15 @@ class Server:
             return self._err(msg.get("id") if isinstance(msg, dict) else None, INVALID_REQUEST, "Invalid request")
         method, mid = msg.get("method"), msg.get("id")
         if method is None:
-            return None   # a response from the client: nothing to do
+            return None  # a response from the client: nothing to do
         if not isinstance(method, str) or ("id" in msg and (isinstance(mid, bool) or not isinstance(mid, (str, int)))):
-            return self._err(mid if isinstance(mid, (str, int)) and not isinstance(mid, bool) else None,
-                             INVALID_REQUEST, "Invalid request")
+            return self._err(
+                mid if isinstance(mid, (str, int)) and not isinstance(mid, bool) else None,
+                INVALID_REQUEST,
+                "Invalid request",
+            )
         if "id" not in msg:
-            return None   # notification (initialized, cancelled, ...): never answered
+            return None  # notification (initialized, cancelled, ...): never answered
         params = msg.get("params")
         if params is None:
             params = {}
@@ -308,8 +426,11 @@ class Server:
         if not isinstance(v, str) or not isinstance(meta.get(META_CAPS), dict):
             return {"code": INVALID_PARAMS, "message": f"_meta needs {META_VERSION} (string) and {META_CAPS} (object)"}
         if v != MODERN:
-            return {"code": UNSUPPORTED_VERSION, "message": f"Unsupported protocol version {v}",
-                    "data": {"supported": [MODERN], "requested": v}}
+            return {
+                "code": UNSUPPORTED_VERSION,
+                "message": f"Unsupported protocol version {v}",
+                "data": {"supported": [MODERN], "requested": v},
+            }
         return None
 
     def _dispatch(self, method, params, modern):
@@ -317,13 +438,21 @@ class Server:
             want = params.get("protocolVersion")
             if not isinstance(want, str):
                 raise _RpcError(INVALID_PARAMS, "initialize needs protocolVersion")
-            return {"protocolVersion": want if want in LEGACY else LEGACY[0],
-                    "capabilities": {"tools": {"listChanged": False}}, "serverInfo": SERVER_INFO,
-                    "instructions": INSTRUCTIONS}
+            return {
+                "protocolVersion": want if want in LEGACY else LEGACY[0],
+                "capabilities": {"tools": {"listChanged": False}},
+                "serverInfo": SERVER_INFO,
+                "instructions": INSTRUCTIONS,
+            }
         if method == "server/discover":
-            return {"supportedVersions": [MODERN, *LEGACY[:1]], "capabilities": {"tools": {"listChanged": False}},
-                    "instructions": INSTRUCTIONS, "ttlMs": 3_600_000, "cacheScope": "shared",
-                    "_meta": {META_SERVER: SERVER_INFO}}
+            return {
+                "supportedVersions": [MODERN, *LEGACY[:1]],
+                "capabilities": {"tools": {"listChanged": False}},
+                "instructions": INSTRUCTIONS,
+                "ttlMs": 3_600_000,
+                "cacheScope": "shared",
+                "_meta": {META_SERVER: SERVER_INFO},
+            }
         if method == "ping":
             return {}
         if method == "tools/list":
@@ -369,9 +498,16 @@ class Server:
         return ok(pages_mod.render_md(r), r)
 
     def tool_questions(self, a):
-        qs = questions_mod.build(a["services"], a.get("places") or [""], a.get("lang", "en"), None,
-                                 a.get("brand", ""), a.get("competitors") or [], a.get("problems") or [],
-                                 a.get("audiences") or [])
+        qs = questions_mod.build(
+            a["services"],
+            a.get("places") or [""],
+            a.get("lang", "en"),
+            None,
+            a.get("brand", ""),
+            a.get("competitors") or [],
+            a.get("problems") or [],
+            a.get("audiences") or [],
+        )
         return ok("\n".join(qs), {"questions": qs, "count": len(qs)})
 
     def _path(self, p, what, must_exist=False):
@@ -383,11 +519,13 @@ class Server:
         full = os.path.realpath(p if os.path.isabs(p) else os.path.join(self.root, p))
         try:
             inside = os.path.commonpath([full, self.root]) == self.root
-        except ValueError:   # another drive
+        except ValueError:  # another drive
             inside = False
         if not inside:
-            raise ToolError(f"{what} must be inside the server's working folder ({self.root}). "
-                            "Use a relative path such as results/run1.jsonl.")
+            raise ToolError(
+                f"{what} must be inside the server's working folder ({self.root}). "
+                "Use a relative path such as results/run1.jsonl."
+            )
         if must_exist and not os.path.exists(full):
             raise ToolError(f"{what}: file not found: {p}")
         return full
@@ -399,14 +537,18 @@ class Server:
         facts = a.get("facts")
         if facts is None:
             from .textio import read_text
+
             try:
                 facts = json.loads(read_text(self._path(a["facts_path"], "facts_path", True)))
             except json.JSONDecodeError as e:
                 raise ToolError(f"{a['facts_path']} is not valid JSON (line {e.lineno}: {e.msg})") from None
         paths = fixgen.write_files(facts, out_dir, bool(a.get("overwrite", False)))
         files = [os.path.abspath(p) for p in paths]
-        return ok("Files written:\n" + "\n".join(files) + "\nPut llms.txt at the site root, schema.html inside <head> of "
-                  "the homepage, merge robots-ai.txt into robots.txt, then scan again.", {"files": files})
+        return ok(
+            "Files written:\n" + "\n".join(files) + "\nPut llms.txt at the site root, schema.html inside <head> of "
+            "the homepage, merge robots-ai.txt into robots.txt, then scan again.",
+            {"files": files},
+        )
 
     def _questions(self, q):
         if isinstance(q, str):
@@ -433,21 +575,35 @@ class Server:
 
     def tool_estimate(self, a):
         qs, mode, runs = self._questions(a["questions"]), self._mode(a), a.get("runs", 1)
-        models, catalog, prices, _ = V.prepare(a.get("models", "default"), mode, a.get("price") or [], True, self.catalog_fn)
+        models, catalog, prices, _ = V.prepare(
+            a.get("models", "default"), mode, a.get("price") or [], True, self.catalog_fn
+        )
         rows, missing = V.estimate(qs, models, mode, catalog or {}, runs, prices)
         total = sum(c for _, c in rows)
         lines = [f"{c:.4f} USD  {m}" for m, c in sorted(rows, key=lambda x: -x[1])]
-        lines.append(f"{len(qs)} questions x {len(rows)} models x {runs} runs = {len(qs) * len(rows) * runs} queries, "
-                     f"about {total:.2f} USD in {mode} mode (rough; reasoning models can cost several times more).")
+        lines.append(
+            f"{len(qs)} questions x {len(rows)} models x {runs} runs = {len(qs) * len(rows) * runs} queries, "
+            f"about {total:.2f} USD in {mode} mode (rough; reasoning models can cost several times more)."
+        )
         if missing:
             lines.append("No price known (add price='MODEL=IN,OUT'): " + ", ".join(missing))
-        return ok("\n".join(lines), {"total_usd": round(total, 6), "queries": len(qs) * len(rows) * runs, "mode": mode,
-                                     "models": [{"model": m, "usd": round(c, 6)} for m, c in rows], "no_price": missing})
+        return ok(
+            "\n".join(lines),
+            {
+                "total_usd": round(total, 6),
+                "queries": len(qs) * len(rows) * runs,
+                "mode": mode,
+                "models": [{"model": m, "usd": round(c, 6)} for m, c in rows],
+                "no_price": missing,
+            },
+        )
 
     def tool_visibility_start(self, a):
         if a.get("confirm_spend") is not True:
-            raise ToolError("confirm_spend must be true. This call spends money on model APIs: call estimate, show the "
-                            "user the cost, get their yes, then call again with confirm_spend=true.")
+            raise ToolError(
+                "confirm_spend must be true. This call spends money on model APIs: call estimate, show the "
+                "user the cost, get their yes, then call again with confirm_spend=true."
+            )
         budget = float(a["budget_usd"])
         if not budget > 0:
             raise ToolError("budget_usd must be above 0")
@@ -455,31 +611,61 @@ class Server:
         brand = V.Brand(a["brand"], a.get("aliases") or [], a.get("domain", ""))
         job_id = uuid.uuid4().hex[:12]
         out = self._results_path(a.get("out") or f"mentionscope-{job_id}.jsonl")
-        models, catalog, prices, ctx = V.prepare(a.get("models", "default"), mode, a.get("price") or [], False,
-                                                 self.catalog_fn, a.get("extract_model"))
+        models, catalog, prices, ctx = V.prepare(
+            a.get("models", "default"), mode, a.get("price") or [], False, self.catalog_fn, a.get("extract_model")
+        )
         with self.lock:
             if any(j["out"] == out and j["thread"].is_alive() for j in self.jobs.values()):
                 raise ToolError("a job is already running for that results file")
-        job = {"id": job_id, "out": out, "brand": a["brand"], "aliases": a.get("aliases") or [],
-               "domain": a.get("domain", ""), "mode": mode, "models": models, "questions": qs, "runs": runs,
-               "budget": budget, "total": len(qs) * len(models) * runs, "log": [], "error": None, "started": time.time()}
+        job = {
+            "id": job_id,
+            "out": out,
+            "brand": a["brand"],
+            "aliases": a.get("aliases") or [],
+            "domain": a.get("domain", ""),
+            "mode": mode,
+            "models": models,
+            "questions": qs,
+            "runs": runs,
+            "budget": budget,
+            "total": len(qs) * len(models) * runs,
+            "log": [],
+            "error": None,
+            "started": time.time(),
+        }
 
         def work():
             try:
-                V.run(qs, models, brand, out, mode, budget, 4, ctx, chat_fn=self.chat_fn, runs=runs,
-                      catalog=catalog, log=lambda m: job["log"].append(str(m)))
+                V.run(
+                    qs,
+                    models,
+                    brand,
+                    out,
+                    mode,
+                    budget,
+                    4,
+                    ctx,
+                    chat_fn=self.chat_fn,
+                    runs=runs,
+                    catalog=catalog,
+                    log=lambda m: job["log"].append(str(m)),
+                )
             except (SystemExit, ValueError) as e:
                 job["error"] = str(e)
             except Exception as e:  # noqa: BLE001
                 job["error"] = f"{type(e).__name__}: {e}"
                 self.log(f"job {job_id} failed: {job['error']}")
+
         job["thread"] = threading.Thread(target=work, name=f"job-{job_id}", daemon=True)
         with self.lock:
             self.jobs[job_id] = job
         job["thread"].start()
         info = {"job_id": job_id, "total": job["total"], "budget_usd": budget, "results_file": out, "state": "running"}
-        return ok(f"Started job {job_id}: {job['total']} answers, budget {budget:.2f} USD, results in {out}. "
-                  "Poll visibility_status.", info)
+        return ok(
+            f"Started job {job_id}: {job['total']} answers, budget {budget:.2f} USD, results in {out}. "
+            "Poll visibility_status.",
+            info,
+        )
 
     def _results_path(self, p):
         """Where a job may write: a .jsonl inside the server's folder, new or already a mentionscope results file."""
@@ -495,21 +681,27 @@ class Server:
             except (ValueError, OSError):
                 first = None
             if not (isinstance(first, dict) and "model" in first and "question" in first):
-                raise ToolError("out already exists and is not a mentionscope results file, so it will not be "
-                                "appended to. Choose a new .jsonl name.")
+                raise ToolError(
+                    "out already exists and is not a mentionscope results file, so it will not be "
+                    "appended to. Choose a new .jsonl name."
+                )
         return full
 
     def _job(self, job_id):
         job = self.jobs.get(job_id)
         if not job:
-            raise ToolError(f"unknown job_id {job_id}. Jobs live only while this server runs; read an earlier run "
-                            "with visibility_report and its results file.")
+            raise ToolError(
+                f"unknown job_id {job_id}. Jobs live only while this server runs; read an earlier run "
+                "with visibility_report and its results file."
+            )
         return job
 
     def _progress(self, job):
         recs = V.load_results(job["out"])
         want = {(m, job["mode"], q, i) for m in job["models"] for q in job["questions"] for i in range(job["runs"])}
-        done = {(r["model"], r.get("mode", "list"), r["question"], r.get("run", 0)) for r in recs if "error" not in r} & want
+        done = {
+            (r["model"], r.get("mode", "list"), r["question"], r.get("run", 0)) for r in recs if "error" not in r
+        } & want
         spent = sum(r.get("cost", 0) for r in recs)
         alive = job["thread"].is_alive()
         if alive:
@@ -519,19 +711,32 @@ class Server:
         else:
             state = "finished" if len(done) >= job["total"] else "stopped"
         msg = job["error"] or (job["log"][-1].strip() if job["log"] else "")
-        return {"job_id": job["id"], "state": state, "done": len(done), "total": job["total"],
-                "spent_usd": round(spent, 6), "budget_usd": job["budget"], "results_file": job["out"], "message": msg}
+        return {
+            "job_id": job["id"],
+            "state": state,
+            "done": len(done),
+            "total": job["total"],
+            "spent_usd": round(spent, 6),
+            "budget_usd": job["budget"],
+            "results_file": job["out"],
+            "message": msg,
+        }
 
     def tool_visibility_status(self, a):
         p = self._progress(self._job(a["job_id"]))
-        return ok(f"{p['state']}: {p['done']} of {p['total']} answers, {p['spent_usd']:.4f} of {p['budget_usd']:.2f} USD spent. "
-                  + p["message"], p)
+        return ok(
+            f"{p['state']}: {p['done']} of {p['total']} answers, {p['spent_usd']:.4f} of {p['budget_usd']:.2f} USD spent. "
+            + p["message"],
+            p,
+        )
 
     def _brand_for(self, a, job=None):
         name = a.get("brand") or (job or {}).get("brand")
         if not name:
             raise ToolError("brand is required (or give job_id)")
-        return V.Brand(name, a.get("aliases") or (job or {}).get("aliases") or [], a.get("domain") or (job or {}).get("domain", ""))
+        return V.Brand(
+            name, a.get("aliases") or (job or {}).get("aliases") or [], a.get("domain") or (job or {}).get("domain", "")
+        )
 
     def tool_visibility_report(self, a):
         job = self._job(a["job_id"]) if a.get("job_id") else None
@@ -558,6 +763,7 @@ class _RpcError(Exception):
 
 
 # ---------- stdio loop ----------
+
 
 def serve(stdin, stdout, server=None, grace=5.0):
     """Read one JSON message per line from `stdin`, write one per line to `stdout`. Returns on EOF.
@@ -605,20 +811,23 @@ def serve(stdin, stdout, server=None, grace=5.0):
         if resp is not None:
             send(resp)
     deadline = time.time() + grace
-    for t in threads:   # let an answer that is almost done go out, but exit promptly
+    for t in threads:  # let an answer that is almost done go out, but exit promptly
         t.join(max(0.0, deadline - time.time()))
     return 0
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog="mentionscope mcp",
+
+    ap = argparse.ArgumentParser(
+        prog="mentionscope mcp",
         description="Run mentionscope as an MCP server over stdio (JSON-RPC, one message per line). "
-                    "Keys come from environment variables only.")
+        "Keys come from environment variables only.",
+    )
     ap.parse_args(argv)
     stdin = io.TextIOWrapper(sys.stdin.buffer, encoding="utf-8", errors="replace", newline="\n")
     stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", newline="\n", write_through=True)
-    sys.stdout = sys.stderr   # nothing but protocol messages may reach the real stdout, so stray prints go to stderr
+    sys.stdout = sys.stderr  # nothing but protocol messages may reach the real stdout, so stray prints go to stderr
     try:
         return serve(stdin, stdout)
     except KeyboardInterrupt:

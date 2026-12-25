@@ -1,4 +1,5 @@
 """Small I/O helpers that behave the same on Windows, macOS and Linux."""
+
 from __future__ import annotations
 
 import argparse

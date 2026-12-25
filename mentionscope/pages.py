@@ -8,6 +8,7 @@ so a machine can tell what it is.
 Everything is measured from the raw HTML (what a non-JavaScript crawler sees).
 `analyze_page` is pure, so the checks are unit-testable offline. Standard library only.
 """
+
 from __future__ import annotations
 
 import collections
@@ -33,17 +34,17 @@ from .scanner import display_host, fetch_raw, jsonld, looks_like_html, meta, nor
 # match questions) and keep the contested ones small. A high score means "well built to be quoted",
 # not "will be quoted": check the effect with `visibility` before and after.
 WEIGHTS = {
-    "answer_first": 15,       # opening paragraph of 20-80 words
-    "date_signal": 15,        # published / updated date a machine or reader can find
+    "answer_first": 15,  # opening paragraph of 20-80 words
+    "date_signal": 15,  # published / updated date a machine or reader can find
     "question_headings": 12,  # headings phrased as the questions buyers ask
-    "depth": 10,              # at least 300 words of real content
+    "depth": 10,  # at least 300 words of real content
     "outbound_citations": 10,  # links out to other sites as sources
-    "author_signal": 8,       # who wrote it
-    "schema_type": 8,         # JSON-LD that says what the page is
-    "heading_structure": 6,   # exactly one h1 and at least one h2
-    "lists_tables": 6,        # lists or tables an answer engine can lift
-    "statistics": 6,          # concrete numbers: %, money, units, years (contested in field data)
-    "quotations": 4,          # quoted, attributed statements (contested in field data)
+    "author_signal": 8,  # who wrote it
+    "schema_type": 8,  # JSON-LD that says what the page is
+    "heading_structure": 6,  # exactly one h1 and at least one h2
+    "lists_tables": 6,  # lists or tables an answer engine can lift
+    "statistics": 6,  # concrete numbers: %, money, units, years (contested in field data)
+    "quotations": 4,  # quoted, attributed statements (contested in field data)
 }
 assert sum(WEIGHTS.values()) == 100
 
@@ -57,25 +58,66 @@ SITEMAP_INFLATED = 10_000_000
 
 CONTENT_SCHEMA = {"FAQPage", "Article", "BlogPosting", "NewsArticle", "HowTo", "Product", "Service", "QAPage"}
 TRACKED_SCHEMA = ["FAQPage", "Article", "BlogPosting", "HowTo", "Product", "Organization", "LocalBusiness"]
-SOCIAL = ("facebook.com", "fb.com", "twitter.com", "x.com", "linkedin.com", "instagram.com", "pinterest.com",
-          "tiktok.com", "youtube.com", "youtu.be", "t.me", "telegram.me", "wa.me", "whatsapp.com",
-          "reddit.com", "threads.net", "bsky.app", "tumblr.com", "snapchat.com")
-SKIP_EXT = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".ico", ".pdf", ".zip", ".xml", ".css", ".js",
-            ".json", ".mp4", ".mp3", ".webm", ".doc", ".docx", ".xls", ".xlsx", ".rss", ".txt", ".gz")
+SOCIAL = (
+    "facebook.com",
+    "fb.com",
+    "twitter.com",
+    "x.com",
+    "linkedin.com",
+    "instagram.com",
+    "pinterest.com",
+    "tiktok.com",
+    "youtube.com",
+    "youtu.be",
+    "t.me",
+    "telegram.me",
+    "wa.me",
+    "whatsapp.com",
+    "reddit.com",
+    "threads.net",
+    "bsky.app",
+    "tumblr.com",
+    "snapchat.com",
+)
+SKIP_EXT = (
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".gif",
+    ".webp",
+    ".svg",
+    ".ico",
+    ".pdf",
+    ".zip",
+    ".xml",
+    ".css",
+    ".js",
+    ".json",
+    ".mp4",
+    ".mp3",
+    ".webm",
+    ".doc",
+    ".docx",
+    ".xls",
+    ".xlsx",
+    ".rss",
+    ".txt",
+    ".gz",
+)
 
 CHECK_TEXT = {  # fix-list wording, one plain sentence each
     "answer_first": "Open with a direct 20-80 word paragraph that answers the page's main question, "
-                    "so an AI can lift the answer without reading further.",
+    "so an AI can lift the answer without reading further.",
     "statistics": "Add concrete numbers (percentages, prices, counts, years) with their source. "
-                  "Pages with figures are easier to quote than pages with adjectives.",
+    "Pages with figures are easier to quote than pages with adjectives.",
     "outbound_citations": "Link out to the sources behind your claims (studies, standards, official data) "
-                          "in the body text, not just the footer.",
+    "in the body text, not just the footer.",
     "schema_type": "Add JSON-LD that says what the page is: Article or BlogPosting for posts, "
-                   "FAQPage for question lists, HowTo for guides, Product or Service for offers.",
+    "FAQPage for question lists, HowTo for guides, Product or Service for offers.",
     "date_signal": "Show when the page was published or last updated, both visibly and as "
-                   "datePublished/dateModified in JSON-LD.",
+    "datePublished/dateModified in JSON-LD.",
     "question_headings": "Phrase some H2/H3 headings as the questions buyers type "
-                         "(How much does...? Which...? Is it worth...?) and answer each right below.",
+    "(How much does...? Which...? Is it worth...?) and answer each right below.",
     "quotations": "Add a quoted statement from a named expert, customer or document, with attribution.",
     "depth": "Expand the page to at least 300 words of real content.",
     "author_signal": "Name the author (byline, rel=author or JSON-LD author) so the content has an accountable source.",
@@ -83,10 +125,17 @@ CHECK_TEXT = {  # fix-list wording, one plain sentence each
     "lists_tables": "Add a list or table where the content is a set of steps, options or figures.",
 }
 CHECK_LABEL = {
-    "answer_first": "no answer-first opening", "statistics": "no statistics", "outbound_citations": "no outbound citations",
-    "schema_type": "no content schema", "date_signal": "no date", "question_headings": "no question headings",
-    "quotations": "no quotations", "depth": "under 300 words", "author_signal": "no author",
-    "heading_structure": "heading structure", "lists_tables": "no lists or tables",
+    "answer_first": "no answer-first opening",
+    "statistics": "no statistics",
+    "outbound_citations": "no outbound citations",
+    "schema_type": "no content schema",
+    "date_signal": "no date",
+    "question_headings": "no question headings",
+    "quotations": "no quotations",
+    "depth": "under 300 words",
+    "author_signal": "no author",
+    "heading_structure": "heading structure",
+    "lists_tables": "no lists or tables",
 }
 
 
@@ -96,8 +145,10 @@ VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "met
 SKIP_TEXT = {"script", "style", "noscript", "template", "svg", "head", "title"}
 BOILER_TAGS = {"nav", "footer", "aside"}
 # whole class/id tokens only, so a layout wrapper such as "has-sidebar" does not hide the page
-BOILER_ATTR = re.compile(r"(?i)cookie|consent|gdpr|(?:^|\s)(?:(?:nav|menu|navbar|sidebar|footer|widget|social|share|"
-                         r"breadcrumbs?|popup|modal|newsletter)s?(?:[-_]\S*)?|\S*[-_](?:nav|menu))(?=\s|$)")
+BOILER_ATTR = re.compile(
+    r"(?i)cookie|consent|gdpr|(?:^|\s)(?:(?:nav|menu|navbar|sidebar|footer|widget|social|share|"
+    r"breadcrumbs?|popup|modal|newsletter)s?(?:[-_]\S*)?|\S*[-_](?:nav|menu))(?=\s|$)"
+)
 BOILER_ROLE = {"navigation", "banner", "contentinfo", "complementary"}
 COOKIE_TEXT = re.compile(r"(?i)cookie|çerez|consent|gdpr|accept (all|cookies)|tracking technolog")
 BYLINE = re.compile(r"(?i)byline|\bauthor\b|author-|posted-by|written-by|\bvcard\b")
@@ -109,11 +160,11 @@ class _Doc(HTMLParser):
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
-        self.stack = []            # (tag, boiler, main)
-        self.chunks = []           # (text, in_main, boiler)
-        self.paras = []            # (text, in_main, boiler)
-        self.heads = []            # (level, text, in_main, boiler)
-        self.links = []            # (href, boiler, rel)
+        self.stack = []  # (tag, boiler, main)
+        self.chunks = []  # (text, in_main, boiler)
+        self.paras = []  # (text, in_main, boiler)
+        self.heads = []  # (level, text, in_main, boiler)
+        self.links = []  # (href, boiler, rel)
         self.quote_tags = 0
         self.lists = 0
         self.tables = 0
@@ -138,8 +189,12 @@ class _Doc(HTMLParser):
         if tag in VOID:
             return
         in_article = any(t[0] in ("article", "main") for t in self.stack)
-        boiler = tag in BOILER_TAGS or (tag == "header" and not in_article) \
-            or bool(BOILER_ATTR.search(ident)) or a.get("role", "").lower() in BOILER_ROLE
+        boiler = (
+            tag in BOILER_TAGS
+            or (tag == "header" and not in_article)
+            or bool(BOILER_ATTR.search(ident))
+            or a.get("role", "").lower() in BOILER_ROLE
+        )
         if tag in ("main", "article", "body", "html"):
             boiler = False
         main = tag in ("main", "article") or a.get("role", "").lower() == "main"
@@ -191,8 +246,24 @@ def _lower(s):
     return s.replace("İ", "i").lower()
 
 
-Q_START = {"how", "what", "why", "which", "when", "who", "can", "does", "is", "are",
-           "nasıl", "ne", "neden", "hangi", "kim", "nedir"}
+Q_START = {
+    "how",
+    "what",
+    "why",
+    "which",
+    "when",
+    "who",
+    "can",
+    "does",
+    "is",
+    "are",
+    "nasıl",
+    "ne",
+    "neden",
+    "hangi",
+    "kim",
+    "nedir",
+}
 Q_END_TR = {"mi", "mı", "mu", "mü"}
 
 
@@ -210,12 +281,13 @@ def is_question_heading(text: str) -> bool:
 
 _NUM = r"\d[\d.,]*"
 STAT_RE = re.compile(
-    rf"{_NUM}\s?%|%\s?{_NUM}"                                         # percentages
+    rf"{_NUM}\s?%|%\s?{_NUM}"  # percentages
     rf"|[$€£₺]\s?{_NUM}|{_NUM}\s?(?:usd|eur|gbp|tl|try|dollars?|euros?|lira)\b"  # money
-    rf"|\b(?:19|20)\d{{2}}\b"                                         # years
+    rf"|\b(?:19|20)\d{{2}}\b"  # years
     rf"|{_NUM}\s?(?:km|kg|mg|cm|mm|ml|kwh|kw|gb|mb|tb|ms|mins?|minutes?|hours?|days?|weeks?|months?|years?|"
     rf"million|billion|percent|saat|gün|dakika|yıl|milyon|milyar)\b",
-    re.I)
+    re.I,
+)
 QUOTE_RE = re.compile(r"[“\"]([^“”\"]{20,400})[”\"]\s*[—–\-]{1,2}\s*\w")
 DATE_TEXT = re.compile(r"(?i)last updated|updated on|son güncelleme|güncellenme tarihi|güncelleme tarihi")
 
@@ -295,12 +367,19 @@ def analyze_page(url: str, html: str, truncated: bool = False) -> dict:
 
     blocks, types = jsonld(html)
     ld = " ".join(blocks)
-    author = bool(re.search(r'"author"\s*:', ld)) or any("author" in rel for _, _, rel in d.links) \
-        or d.byline or bool(meta(html, "author")) \
+    author = (
+        bool(re.search(r'"author"\s*:', ld))
+        or any("author" in rel for _, _, rel in d.links)
+        or d.byline
+        or bool(meta(html, "author"))
         or bool(re.search(r'<link[^>]+rel=["\']author["\']', html, re.I))
-    dated = bool(re.search(r'"(?:dateModified|datePublished)"\s*:', ld)) or d.time_tag \
-        or any(meta(html, m) for m in ("article:modified_time", "article:published_time", "og:updated_time")) \
+    )
+    dated = (
+        bool(re.search(r'"(?:dateModified|datePublished)"\s*:', ld))
+        or d.time_tag
+        or any(meta(html, m) for m in ("article:modified_time", "article:published_time", "og:updated_time"))
         or bool(DATE_TEXT.search(text))
+    )
 
     checks = {
         "answer_first": ANSWER_MIN <= ow <= ANSWER_MAX,
@@ -318,19 +397,36 @@ def analyze_page(url: str, html: str, truncated: bool = False) -> dict:
     score = sum(w for k, w in WEIGHTS.items() if checks[k])
     failing = sorted((k for k, ok in checks.items() if not ok), key=lambda k: -WEIGHTS[k])
     return {
-        "url": url, "truncated": truncated, "words": words, "thin": words < THIN_WORDS,
-        "opening_paragraph": opening[:300], "opening_words": ow, "answer_first": checks["answer_first"],
-        "question_headings": len(qh), "stat_count": stats, "stats_per_1000": per1000,
-        "quotes": quotes, "outbound": len(out), "outbound_links": out[:20],
-        "lists": d.lists, "tables": d.tables,
-        "jsonld_types": sorted(types), "has_faq_schema": "FAQPage" in types,
+        "url": url,
+        "truncated": truncated,
+        "words": words,
+        "thin": words < THIN_WORDS,
+        "opening_paragraph": opening[:300],
+        "opening_words": ow,
+        "answer_first": checks["answer_first"],
+        "question_headings": len(qh),
+        "stat_count": stats,
+        "stats_per_1000": per1000,
+        "quotes": quotes,
+        "outbound": len(out),
+        "outbound_links": out[:20],
+        "lists": d.lists,
+        "tables": d.tables,
+        "jsonld_types": sorted(types),
+        "has_faq_schema": "FAQPage" in types,
         "schema_found": [t for t in TRACKED_SCHEMA if t in types],
-        "author": author, "date": dated, "h1": h1, "h2": h2,
-        "checks": checks, "score": score, "failing": failing,
+        "author": author,
+        "date": dated,
+        "h1": h1,
+        "h2": h2,
+        "checks": checks,
+        "score": score,
+        "failing": failing,
     }
 
 
 # ---------- URL discovery ----------
+
 
 def _canon(url: str):
     """Comparable, fragment-free form; None for anything that is not an http(s) page URL."""
@@ -414,9 +510,11 @@ def pick_urls(candidates, homepage: str, limit: int, first: str | None = None):
     (round-robin over the first path segment) so ten /blog/ posts don't crowd out /services.
     The homepage comes first, except that a page URL the user gave (`first`) always comes before it."""
     host = _host(homepage)
+
     def key(u):
         p = urlsplit(u)
         return (_host(u), p.path.rstrip("/") or "/", p.query)  # http/https and www/non-www are the same page
+
     seen = {key(homepage)}
     groups: collections.OrderedDict[str, list[str]] = collections.OrderedDict()
     for u in candidates:
@@ -461,8 +559,10 @@ def discover(target: str, limit: int, fetcher=fetch_raw):
         raise ValueError(f"not a domain or URL: {target!r}")
     ext = next((e for e in SKIP_EXT if urlsplit(page).path.lower().endswith(e)), None)
     if ext:
-        raise ValueError(f"{target} is not an HTML page ({ext} file), so there is nothing to audit there. "
-                         "Give a page URL, or just the domain to audit the whole site.")
+        raise ValueError(
+            f"{target} is not an HTML page ({ext} file), so there is nothing to audit there. "
+            "Give a page URL, or just the domain to audit the whole site."
+        )
     st, final, body, ctype = fetcher(origin + "/")
     home_html = _decode(body, ctype) if st == 200 else ""
     if final and st == 200:
@@ -481,6 +581,7 @@ def discover(target: str, limit: int, fetcher=fetch_raw):
 
 # ---------- the audit ----------
 
+
 def audit_one(url: str, fetcher) -> dict:
     st, final, body, ctype = fetcher(url)
     if not isinstance(st, int):
@@ -492,8 +593,11 @@ def audit_one(url: str, fetcher) -> dict:
         return {"url": url, "skipped": f"not HTML ({ctype or 'unknown type'})"}
     if len(body) >= scanner.MAX_BYTES:
         # Cut off mid-document: the checks would run on part of the page and wrongly fail. Say so, do not score.
-        return {"url": url, "truncated": True,
-                "skipped": f"larger than {scanner.MAX_BYTES // 1_000_000} MB, read only the first part; not scored"}
+        return {
+            "url": url,
+            "truncated": True,
+            "skipped": f"larger than {scanner.MAX_BYTES // 1_000_000} MB, read only the first part; not scored",
+        }
     return analyze_page(final or url, text)
 
 
@@ -502,6 +606,7 @@ def summarize_pages(pages):
 
     def share(f):
         return round(100 * sum(1 for p in pages if f(p)) / n) if n else 0
+
     return {
         "pages": n,
         "average_score": round(sum(p["score"] for p in pages) / n, 1) if n else 0,
@@ -520,13 +625,20 @@ def fix_list(pages):
     for check, w in WEIGHTS.items():
         bad = [p for p in pages if not p["checks"][check]]
         if bad:
-            out.append({"check": check, "points": w * len(bad), "pages": [p["url"] for p in bad],
-                        "advice": CHECK_TEXT[check]})
+            out.append(
+                {"check": check, "points": w * len(bad), "pages": [p["url"] for p in bad], "advice": CHECK_TEXT[check]}
+            )
     thin = [p["url"] for p in pages if p["thin"]]
     if thin:
-        out.append({"check": "thin", "points": 6 * len(thin), "pages": thin,
-                    "advice": f"These pages have under {THIN_WORDS} words. Expand them with real answers, "
-                              "or merge them into a stronger page."})
+        out.append(
+            {
+                "check": "thin",
+                "points": 6 * len(thin),
+                "pages": thin,
+                "advice": f"These pages have under {THIN_WORDS} words. Expand them with real answers, "
+                "or merge them into a stronger page.",
+            }
+        )
     out.sort(key=lambda f: -f["points"])
     return out
 
@@ -538,16 +650,25 @@ def audit(target: str, limit: int = 10, workers: int = 4, fetcher=fetch_raw) -> 
         if url not in cache:
             cache[url] = fetcher(url)
         return cache[url]
+
     homepage, urls, how = discover(target, limit, once)
     with ThreadPoolExecutor(max_workers=max(1, min(workers, len(urls)))) as ex:
         results = list(ex.map(lambda u: audit_one(u, once), urls))
     pages = [r for r in results if "skipped" not in r]
-    return {"site": _host(homepage), "homepage": homepage, "discovery": how, "limit": limit,
-            "summary": summarize_pages(pages), "pages": pages,
-            "skipped": [r for r in results if "skipped" in r], "fixes": fix_list(pages)}
+    return {
+        "site": _host(homepage),
+        "homepage": homepage,
+        "discovery": how,
+        "limit": limit,
+        "summary": summarize_pages(pages),
+        "pages": pages,
+        "skipped": [r for r in results if "skipped" in r],
+        "fixes": fix_list(pages),
+    }
 
 
 # ---------- output ----------
+
 
 def _n_pages(n):
     return f"{n} page" if n == 1 else f"{n} pages"
@@ -563,12 +684,14 @@ def _names(urls, n=3):
 
 
 def _summary_lines(s):
-    return [f"Average score {s['average_score']}/100 across {_n_pages(s['pages'])}",
-            f"Answer-first opening: {s['answer_first_pct']}% of pages",
-            f"Visible or machine-readable date: {s['dates_pct']}%",
-            f"Statistics: {s['stats_pct']}%",
-            f"Outbound citations: {s['outbound_citations_pct']}%",
-            f"FAQ schema: {s['faq_schema_pct']}%"]
+    return [
+        f"Average score {s['average_score']}/100 across {_n_pages(s['pages'])}",
+        f"Answer-first opening: {s['answer_first_pct']}% of pages",
+        f"Visible or machine-readable date: {s['dates_pct']}%",
+        f"Statistics: {s['stats_pct']}%",
+        f"Outbound citations: {s['outbound_citations_pct']}%",
+        f"FAQ schema: {s['faq_schema_pct']}%",
+    ]
 
 
 def render_table(r):
@@ -581,8 +704,11 @@ def render_table(r):
     if r["skipped"]:
         L += ["", "Skipped: " + "; ".join(f"{readable_url(x['url'])} ({x['skipped']})" for x in r["skipped"])]
     if any(x.get("truncated") for x in r["skipped"]):
-        L += ["", "A page marked truncated was cut off at the read limit. Scoring it would punish checks "
-                  "that could not be evaluated, so it has no score."]
+        L += [
+            "",
+            "A page marked truncated was cut off at the read limit. Scoring it would punish checks "
+            "that could not be evaluated, so it has no score.",
+        ]
     if r["pages"]:
         L += ["", "Site summary"] + ["  " + x for x in _summary_lines(r["summary"])]
         L += ["", "Fix list, most impactful first"]
@@ -594,13 +720,20 @@ def render_table(r):
 
 def render_md(r):
     s = r["summary"]
-    L = [f"# Content citability audit: {r['site']}", "",
-         f"We read {_n_pages(s['pages'])} of {readable_url(r['homepage'])} (found via {r['discovery']}) and checked how easy each is "
-         "for an AI answer engine to quote.", ""]
+    L = [
+        f"# Content citability audit: {r['site']}",
+        "",
+        f"We read {_n_pages(s['pages'])} of {readable_url(r['homepage'])} (found via {r['discovery']}) and checked how easy each is "
+        "for an AI answer engine to quote.",
+        "",
+    ]
     if not r["pages"]:
         L.append("No readable HTML pages were found.")
         if r["skipped"]:
-            L += ["", "Not scored: " + "; ".join(f"{readable_url(x['url'])} ({x['skipped']})" for x in r["skipped"]) + "."]
+            L += [
+                "",
+                "Not scored: " + "; ".join(f"{readable_url(x['url'])} ({x['skipped']})" for x in r["skipped"]) + ".",
+            ]
         if any(x.get("truncated") for x in r["skipped"]):
             L += ["", "Pages marked truncated were cut off at the read limit, so they have no score."]
         return "\n".join(L)
@@ -609,24 +742,33 @@ def render_md(r):
         L.append(f"- Thin pages (under {THIN_WORDS} words): {s['thin_pages']}")
     L += ["", "## Pages", "", "| Page | Score | Words | Weakest points |", "|---|---|---|---|"]
     for p in sorted(r["pages"], key=lambda p: p["score"]):
-        L.append(f"| {readable_url(p['url'])} | {p['score']}/100 | {p['words']}{' (thin)' if p['thin'] else ''} | {_top_fail(p)} |")
+        L.append(
+            f"| {readable_url(p['url'])} | {p['score']}/100 | {p['words']}{' (thin)' if p['thin'] else ''} | {_top_fail(p)} |"
+        )
     L += ["", "## What to fix, most impactful first", ""]
     for i, f in enumerate(r["fixes"], 1):
         L.append(f"{i}. {f['advice']} Pages: {_names(f['pages'])}.")
     if r["skipped"]:
         L += ["", "Not scored: " + "; ".join(f"{readable_url(x['url'])} ({x['skipped']})" for x in r["skipped"]) + "."]
     if any(x.get("truncated") for x in r["skipped"]):
-        L += ["", "Pages marked truncated were cut off at the read limit. Scoring them would punish checks "
-                  "that could not be evaluated, so they have no score."]
-    L += ["", "## How to read this", "",
-          "The score is a checklist of habits that make a page easy to quote: a direct opening answer, figures, "
-          "sources, quotations, dates, authorship and clear structure. The weights are heuristics and the evidence is "
-          "mixed: a lab study (Aggarwal et al., \"GEO: Generative Engine Optimization\", KDD 2024, arXiv:2311.09735) "
-          "found quotations, statistics and cited sources raised visibility, while a 2026 field study of 440 real AI "
-          "answers (Cognova) found statistics neutral and quotations slightly negative, with freshness and "
-          "question-style headings helping. A high score means a page is easy to quote, not that it will be quoted. "
-          "Measure the effect of any change with the visibility command, before and after. "
-          "Measured from the raw HTML only, so content added by JavaScript is not counted."]
+        L += [
+            "",
+            "Pages marked truncated were cut off at the read limit. Scoring them would punish checks "
+            "that could not be evaluated, so they have no score.",
+        ]
+    L += [
+        "",
+        "## How to read this",
+        "",
+        "The score is a checklist of habits that make a page easy to quote: a direct opening answer, figures, "
+        "sources, quotations, dates, authorship and clear structure. The weights are heuristics and the evidence is "
+        'mixed: a lab study (Aggarwal et al., "GEO: Generative Engine Optimization", KDD 2024, arXiv:2311.09735) '
+        "found quotations, statistics and cited sources raised visibility, while a 2026 field study of 440 real AI "
+        "answers (Cognova) found statistics neutral and quotations slightly negative, with freshness and "
+        "question-style headings helping. A high score means a page is easy to quote, not that it will be quoted. "
+        "Measure the effect of any change with the visibility command, before and after. "
+        "Measured from the raw HTML only, so content added by JavaScript is not counted.",
+    ]
     return "\n".join(L)
 
 
@@ -640,9 +782,12 @@ def main(argv=None):
         if not 1 <= n <= 50:
             raise argparse.ArgumentTypeError("must be between 1 and 50")
         return n
-    ap = argparse.ArgumentParser(prog="mentionscope pages",
+
+    ap = argparse.ArgumentParser(
+        prog="mentionscope pages",
         description="Audit how citable a site's pages are for AI answer engines (answer-first openings, "
-                    "statistics, sources, quotations, dates, authors, schema).")
+        "statistics, sources, quotations, dates, authors, schema).",
+    )
     ap.add_argument("target", help="domain or URL, e.g. acme.com")
     ap.add_argument("--limit", type=limit_type, default=10, help="pages to audit, 1-50 (default 10)")
     ap.add_argument("--format", choices=["table", "json", "md"], default="table")
@@ -653,8 +798,13 @@ def main(argv=None):
     except ValueError as e:
         print(f"mentionscope: {e}", file=sys.stderr)
         return 2
-    print(json.dumps(r, indent=2, ensure_ascii=False) if a.format == "json"
-          else render_md(r) if a.format == "md" else render_table(r))
+    print(
+        json.dumps(r, indent=2, ensure_ascii=False)
+        if a.format == "json"
+        else render_md(r)
+        if a.format == "md"
+        else render_table(r)
+    )
     return 0 if r["pages"] else 1
 
 

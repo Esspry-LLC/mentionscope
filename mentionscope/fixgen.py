@@ -23,6 +23,7 @@ facts.json example (`mentionscope fix --example` prints a full one; only "name" 
   "faqs": [{"q": "Do you work weekends?", "a": "Yes, 24/7 including holidays."}]
 }
 """
+
 from __future__ import annotations
 
 import json
@@ -35,6 +36,7 @@ from .scanner import AI_BOTS  # the same crawlers `scan` checks, so a fix and a 
 def example_facts() -> str:
     """The shipped example facts file, as text (works from an installed package too)."""
     from importlib import resources
+
     return resources.files("mentionscope").joinpath("data/facts.example.json").read_text(encoding="utf-8")
 
 
@@ -81,7 +83,7 @@ def validate(f) -> dict:
                 raise ValueError(f'"{k}" must be a list')
             for n, item in enumerate(f[k], 1):
                 if not isinstance(item, dict) or any(not str(item.get(x, "")).strip() for x in need):
-                    raise ValueError(f'{k} item {n} needs: ' + ", ".join(need))
+                    raise ValueError(f"{k} item {n} needs: " + ", ".join(need))
     return f
 
 
@@ -101,13 +103,17 @@ def llms_txt(f) -> str:
         facts.append("Email: " + _line(f["email"]))
     a = f.get("address") or {}
     if a:
-        facts.append("Address: " + ", ".join(_line(a[k]) for k in ("street", "city", "region", "postal", "country") if a.get(k)))
+        facts.append(
+            "Address: " + ", ".join(_line(a[k]) for k in ("street", "city", "region", "postal", "country") if a.get(k))
+        )
     if facts:
         L += [f"- {x}" for x in facts] + [""]
     if f.get("services"):
         L += ["## Services", ""]
         for s in f["services"]:
-            L.append("- " + _link(s["name"], s.get("url")) + (f": {_line(s['description'])}" if s.get("description") else ""))
+            L.append(
+                "- " + _link(s["name"], s.get("url")) + (f": {_line(s['description'])}" if s.get("description") else "")
+            )
         L.append("")
     if f.get("pages"):
         L += ["## Key pages", ""]
@@ -129,8 +135,13 @@ def schema(f) -> list:
     url = f["url"].strip().rstrip("/")
     typ = f.get("type") or "Organization"
     org = {"@type": typ, "@id": url + "/#org", "name": f["name"], "url": url}
-    for src, dst in (("description", "description"), ("logo", "logo"), ("phone", "telephone"),
-                     ("email", "email"), ("founded", "foundingDate")):
+    for src, dst in (
+        ("description", "description"),
+        ("logo", "logo"),
+        ("phone", "telephone"),
+        ("email", "email"),
+        ("founded", "foundingDate"),
+    ):
         if f.get(src):
             org[dst] = str(f[src])
     if f.get("same_as"):
@@ -138,8 +149,13 @@ def schema(f) -> list:
     a = f.get("address") or {}
     if a:
         pa = {"@type": "PostalAddress"}
-        for src, dst in (("street", "streetAddress"), ("city", "addressLocality"), ("region", "addressRegion"),
-                         ("postal", "postalCode"), ("country", "addressCountry")):
+        for src, dst in (
+            ("street", "streetAddress"),
+            ("city", "addressLocality"),
+            ("region", "addressRegion"),
+            ("postal", "postalCode"),
+            ("country", "addressCountry"),
+        ):
             if a.get(src):
                 pa[dst] = str(a[src])
         org["address"] = pa
@@ -149,8 +165,12 @@ def schema(f) -> list:
     if f.get("services"):
         offers = []
         for i, s in enumerate(f["services"]):
-            svc = {"@type": "Service", "@id": f"{url}/#service-{i + 1}", "name": s["name"],
-                   "provider": {"@id": org["@id"]}}
+            svc = {
+                "@type": "Service",
+                "@id": f"{url}/#service-{i + 1}",
+                "name": s["name"],
+                "provider": {"@id": org["@id"]},
+            }
             if s.get("description"):
                 svc["description"] = s["description"]
             if s.get("url"):
@@ -161,11 +181,23 @@ def schema(f) -> list:
             offers.append({"@type": "Offer", "itemOffered": {"@id": svc["@id"]}})
         org["makesOffer"] = offers
     if f.get("faqs"):
-        graph.append({"@type": "FAQPage", "@id": url + "/#faq", "mainEntity": [
-            {"@type": "Question", "name": q["q"], "acceptedAnswer": {"@type": "Answer", "text": q["a"]}}
-            for q in f["faqs"]]})
-    site = {"@type": "WebSite", "@id": url + "/#website", "url": url, "name": f["name"],
-            "publisher": {"@id": org["@id"]}}
+        graph.append(
+            {
+                "@type": "FAQPage",
+                "@id": url + "/#faq",
+                "mainEntity": [
+                    {"@type": "Question", "name": q["q"], "acceptedAnswer": {"@type": "Answer", "text": q["a"]}}
+                    for q in f["faqs"]
+                ],
+            }
+        )
+    site = {
+        "@type": "WebSite",
+        "@id": url + "/#website",
+        "url": url,
+        "name": f["name"],
+        "publisher": {"@id": org["@id"]},
+    }
     if f.get("updated"):  # a last-updated date helps AI answers judge freshness
         site["dateModified"] = str(f["updated"])
     graph.append(site)
@@ -200,8 +232,10 @@ def write_files(f, out_dir, overwrite=True):
     if not overwrite:
         clash = [n for n in FIX_FILES if os.path.exists(os.path.join(out_dir, n))]
         if clash:
-            raise ValueError(f"{', '.join(clash)} already exist in {out_dir}. Pass overwrite=true to replace them, "
-                             "or choose another folder.")
+            raise ValueError(
+                f"{', '.join(clash)} already exist in {out_dir}. Pass overwrite=true to replace them, "
+                "or choose another folder."
+            )
     os.makedirs(out_dir, exist_ok=True)  # only after everything generated without error
     paths = []
     for name, text in files.items():
@@ -214,6 +248,7 @@ def write_files(f, out_dir, overwrite=True):
 
 def write_all(facts_path, out_dir):
     from .textio import read_text
+
     try:
         f = json.loads(read_text(facts_path))
     except json.JSONDecodeError as e:
@@ -224,8 +259,11 @@ def write_all(facts_path, out_dir):
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog="mentionscope fix",
-        description="Write llms.txt, JSON-LD schema and an AI-crawler robots.txt block from a facts file.")
+
+    ap = argparse.ArgumentParser(
+        prog="mentionscope fix",
+        description="Write llms.txt, JSON-LD schema and an AI-crawler robots.txt block from a facts file.",
+    )
     ap.add_argument("facts", nargs="?", help="facts.json; run 'mentionscope fix --example' to print a filled-in one")
     ap.add_argument("--example", action="store_true", help="print an example facts file and exit")
     ap.add_argument("--out", default="geo-fixes", help="output folder (default geo-fixes)")
@@ -237,6 +275,8 @@ def main(argv=None):
         ap.error("give a facts file, or run 'mentionscope fix --example > facts.json' to start from an example")
     for name in write_all(a.facts, a.out):
         print(os.path.join(a.out, name))
-    print("\nPut llms.txt at the site root, schema.html inside <head> of the homepage, "
-          "and merge robots-ai.txt into robots.txt. Then run 'mentionscope scan' again.")
+    print(
+        "\nPut llms.txt at the site root, schema.html inside <head> of the homepage, "
+        "and merge robots-ai.txt into robots.txt. Then run 'mentionscope scan' again."
+    )
     return 0

@@ -28,8 +28,12 @@ class Stats(unittest.TestCase):
     #   k=5,  n=10 : centre 0.5,     half 1.96*0.18602/1.38416 = 0.2634 -> (0.2366, 0.7634)
     #   k=50, n=100: centre 0.5,     half 1.96*0.05095/1.03842 = 0.0962 -> (0.4038, 0.5962)
     def test_wilson_known_values(self):
-        for (k, n), (lo, hi) in {(0, 10): (0.0, 0.2775), (5, 10): (0.2366, 0.7634),
-                                 (50, 100): (0.4038, 0.5962), (10, 10): (0.7225, 1.0)}.items():
+        for (k, n), (lo, hi) in {
+            (0, 10): (0.0, 0.2775),
+            (5, 10): (0.2366, 0.7634),
+            (50, 100): (0.4038, 0.5962),
+            (10, 10): (0.7225, 1.0),
+        }.items():
             got = v.wilson(k, n)
             self.assertAlmostEqual(got[0], lo, places=3, msg=(k, n))
             self.assertAlmostEqual(got[1], hi, places=3, msg=(k, n))
@@ -61,11 +65,13 @@ class Runs(unittest.TestCase):
         def chat(key, model, messages, web=False, max_tokens=300):
             self.calls += 1
             return '{"recommendations": ["Acme", "Other Co"]}', [], 0.001
+
         self.chat = chat
 
     def go(self, runs):
-        v.run(["q1", "q2"], ["m1"], BRAND, self.out, "list", budget=5, workers=2,
-              chat_fn=self.chat, log=QUIET, runs=runs)
+        v.run(
+            ["q1", "q2"], ["m1"], BRAND, self.out, "list", budget=5, workers=2, chat_fn=self.chat, log=QUIET, runs=runs
+        )
 
     def test_runs_recorded_and_resume_makes_no_extra_calls(self):
         self.go(2)
@@ -93,8 +99,11 @@ class Runs(unittest.TestCase):
         self.assertAlmostEqual(three, 3 * one)
 
     def test_runs_must_be_positive(self):
-        p = subprocess.run([sys.executable, "-m", "mentionscope", "visibility", "--brand", "A", "--runs", "0"],
-                           capture_output=True, cwd=ROOT)
+        p = subprocess.run(
+            [sys.executable, "-m", "mentionscope", "visibility", "--brand", "A", "--runs", "0"],
+            capture_output=True,
+            cwd=ROOT,
+        )
         self.assertEqual(p.returncode, 2)
         self.assertNotIn(b"Traceback", p.stderr)
 
@@ -105,7 +114,9 @@ class Summary(unittest.TestCase):
         for run in range(4):  # q1: named in 2 of 4 runs; q2 never; branded question always
             res.append(rec("m1", "best plumber?", ["X", "Acme"] if run < 2 else ["X", "Y"], run))
             res.append(rec("m1", "emergency plumber?", ["X", "Y", "Z"], run))
-            res.append(rec("m2", "best plumber?", ["Acme", "X"], run, "live", ["https://acme.com/a", "https://yelp.com"]))
+            res.append(
+                rec("m2", "best plumber?", ["Acme", "X"], run, "live", ["https://acme.com/a", "https://yelp.com"])
+            )
             res.append(rec("m1", "Acme reviews", ["Acme"], run))
         return res
 
@@ -131,8 +142,9 @@ class Summary(unittest.TestCase):
 
     def test_unstable_questions(self):
         s = v.summarize(self.data(), BRAND)
-        self.assertEqual([(u["question"], u["model"], u["k"], u["n"]) for u in s["unstable"]],
-                         [("best plumber?", "m1", 2, 4)])
+        self.assertEqual(
+            [(u["question"], u["model"], u["k"], u["n"]) for u in s["unstable"]], [("best plumber?", "m1", 2, 4)]
+        )
         single = v.summarize([rec("m1", "q", ["Acme"])], BRAND)
         self.assertEqual(single["unstable"], [])
         self.assertEqual(single["runs"], 1)
@@ -156,8 +168,17 @@ class Summary(unittest.TestCase):
             raw = f.read()
         self.assertNotIn(b"\r\n", raw)
         j = json.loads(raw.decode("utf-8"))
-        for key in ("headline", "branded_rate", "model_rates", "share_of_voice", "top_competitors",
-                    "unstable", "citation", "runs", "sources"):
+        for key in (
+            "headline",
+            "branded_rate",
+            "model_rates",
+            "share_of_voice",
+            "top_competitors",
+            "unstable",
+            "citation",
+            "runs",
+            "sources",
+        ):
             self.assertIn(key, j)
         for key in ("k", "n", "rate", "ci_low", "ci_high", "mean_position"):
             self.assertIn(key, j["headline"])
@@ -188,7 +209,7 @@ class Compare(unittest.TestCase):
         self.assertEqual(v.compare_data(small_b, small_a, BRAND)["headline"]["verdict"], "within noise")
 
     def test_pooled_runs_and_old_files(self):
-        before = [rec("m", "q", ["X"])]                                    # old file, no run
+        before = [rec("m", "q", ["X"])]  # old file, no run
         after = [rec("m", "q", ["Acme"], 0), rec("m", "q", ["X"], 1), rec("m", "q", ["X"], 2)]
         d = v.compare_data(before, after, BRAND)
         self.assertEqual(d["pairs"], 1)

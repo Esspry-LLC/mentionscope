@@ -5,6 +5,7 @@ Keys come only from environment variables (plus the Windows user-environment fal
 they are never printed, logged, put in a URL or written to a results file.
 Standard library only.
 """
+
 from __future__ import annotations
 
 import io
@@ -30,57 +31,99 @@ class Unreachable(Exception):
 
 class Provider(NamedTuple):
     name: str
-    url: str            # full chat endpoint ("" for local: built from MENTIONSCOPE_LOCAL_URL)
-    envs: tuple         # env vars that can hold the key, first match wins
-    kind: str           # "openai" (chat/completions shape), "anthropic", "openrouter"
-    token_param: str    # name of the output-token limit in the request body
-    or_prefix: str      # vendor prefix on OpenRouter, for price lookup ("" = none known)
+    url: str  # full chat endpoint ("" for local: built from MENTIONSCOPE_LOCAL_URL)
+    envs: tuple  # env vars that can hold the key, first match wins
+    kind: str  # "openai" (chat/completions shape), "anthropic", "openrouter"
+    token_param: str  # name of the output-token limit in the request body
+    or_prefix: str  # vendor prefix on OpenRouter, for price lookup ("" = none known)
 
 
 # Doc URLs: where each endpoint, auth header and response shape was checked (2026-12-24).
-PROVIDERS = {p.name: p for p in (
-    # https://openrouter.ai/docs/api-reference/overview  (Bearer key, usage.cost)
-    Provider("openrouter", OPENROUTER + "/chat/completions", ("OPENROUTER_API_KEY",), "openrouter", "max_tokens", ""),
-    # https://platform.openai.com/docs/api-reference/chat/create  (Bearer; usage.prompt_tokens/completion_tokens;
-    # max_tokens is deprecated in favour of max_completion_tokens)
-    Provider("openai", "https://api.openai.com/v1/chat/completions", ("OPENAI_API_KEY",), "openai",
-             "max_completion_tokens", "openai"),
-    # https://docs.anthropic.com/en/api/messages  (headers x-api-key + anthropic-version: 2023-06-01;
-    # usage.input_tokens/output_tokens; content is a list of blocks)
-    Provider("anthropic", "https://api.anthropic.com/v1/messages", ("ANTHROPIC_API_KEY",), "anthropic",
-             "max_tokens", "anthropic"),
-    # https://ai.google.dev/gemini-api/docs/openai  (OpenAI-compatible, Bearer GEMINI_API_KEY).
-    # UNVERIFIED: whether usage.completion_tokens includes thinking tokens; the budget ceiling (2x the
-    # estimate) covers a small difference.
-    Provider("gemini", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-             ("GEMINI_API_KEY", "GOOGLE_API_KEY"), "openai", "max_tokens", "google"),
-    # https://docs.perplexity.ai/api-reference/chat-completions-post  (Bearer; top-level citations list and
-    # search_results [{title,url}]; usage.prompt_tokens/completion_tokens)
-    Provider("perplexity", "https://api.perplexity.ai/chat/completions", ("PERPLEXITY_API_KEY",), "openai",
-             "max_tokens", "perplexity"),
-    # UNVERIFIED: the docs page (https://docs.x.ai/docs/api-reference) is a script-rendered page and the
-    # host could not be read from it. https://api.x.ai/v1/chat/completions is the documented OpenAI-compatible URL.
-    Provider("xai", "https://api.x.ai/v1/chat/completions", ("XAI_API_KEY",), "openai", "max_tokens", "x-ai"),
-    # https://api-docs.deepseek.com/  (https://api.deepseek.com/chat/completions, Bearer)
-    Provider("deepseek", "https://api.deepseek.com/chat/completions", ("DEEPSEEK_API_KEY",), "openai",
-             "max_tokens", "deepseek"),
-    # https://console.groq.com/docs/openai  (https://api.groq.com/openai/v1, Bearer). Groq serves other
-    # makers' open models under its own ids, so prices usually need --price.
-    Provider("groq", "https://api.groq.com/openai/v1/chat/completions", ("GROQ_API_KEY",), "openai",
-             "max_tokens", ""),
-    # https://docs.mistral.ai/api/  (https://api.mistral.ai/v1/chat/completions, Bearer)
-    Provider("mistral", "https://api.mistral.ai/v1/chat/completions", ("MISTRAL_API_KEY",), "openai",
-             "max_tokens", "mistralai"),
-    # Ollama http://localhost:11434/v1, LM Studio http://localhost:1234/v1 (OpenAI-compatible, no key):
-    # https://docs.ollama.com/api/openai-compatibility  https://lmstudio.ai/docs/app/api/endpoints/openai
-    Provider("local", "", (), "openai", "max_tokens", ""),
-)}
+PROVIDERS = {
+    p.name: p
+    for p in (
+        # https://openrouter.ai/docs/api-reference/overview  (Bearer key, usage.cost)
+        Provider(
+            "openrouter", OPENROUTER + "/chat/completions", ("OPENROUTER_API_KEY",), "openrouter", "max_tokens", ""
+        ),
+        # https://platform.openai.com/docs/api-reference/chat/create  (Bearer; usage.prompt_tokens/completion_tokens;
+        # max_tokens is deprecated in favour of max_completion_tokens)
+        Provider(
+            "openai",
+            "https://api.openai.com/v1/chat/completions",
+            ("OPENAI_API_KEY",),
+            "openai",
+            "max_completion_tokens",
+            "openai",
+        ),
+        # https://docs.anthropic.com/en/api/messages  (headers x-api-key + anthropic-version: 2023-06-01;
+        # usage.input_tokens/output_tokens; content is a list of blocks)
+        Provider(
+            "anthropic",
+            "https://api.anthropic.com/v1/messages",
+            ("ANTHROPIC_API_KEY",),
+            "anthropic",
+            "max_tokens",
+            "anthropic",
+        ),
+        # https://ai.google.dev/gemini-api/docs/openai  (OpenAI-compatible, Bearer GEMINI_API_KEY).
+        # UNVERIFIED: whether usage.completion_tokens includes thinking tokens; the budget ceiling (2x the
+        # estimate) covers a small difference.
+        Provider(
+            "gemini",
+            "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            ("GEMINI_API_KEY", "GOOGLE_API_KEY"),
+            "openai",
+            "max_tokens",
+            "google",
+        ),
+        # https://docs.perplexity.ai/api-reference/chat-completions-post  (Bearer; top-level citations list and
+        # search_results [{title,url}]; usage.prompt_tokens/completion_tokens)
+        Provider(
+            "perplexity",
+            "https://api.perplexity.ai/chat/completions",
+            ("PERPLEXITY_API_KEY",),
+            "openai",
+            "max_tokens",
+            "perplexity",
+        ),
+        # UNVERIFIED: the docs page (https://docs.x.ai/docs/api-reference) is a script-rendered page and the
+        # host could not be read from it. https://api.x.ai/v1/chat/completions is the documented OpenAI-compatible URL.
+        Provider("xai", "https://api.x.ai/v1/chat/completions", ("XAI_API_KEY",), "openai", "max_tokens", "x-ai"),
+        # https://api-docs.deepseek.com/  (https://api.deepseek.com/chat/completions, Bearer)
+        Provider(
+            "deepseek",
+            "https://api.deepseek.com/chat/completions",
+            ("DEEPSEEK_API_KEY",),
+            "openai",
+            "max_tokens",
+            "deepseek",
+        ),
+        # https://console.groq.com/docs/openai  (https://api.groq.com/openai/v1, Bearer). Groq serves other
+        # makers' open models under its own ids, so prices usually need --price.
+        Provider(
+            "groq", "https://api.groq.com/openai/v1/chat/completions", ("GROQ_API_KEY",), "openai", "max_tokens", ""
+        ),
+        # https://docs.mistral.ai/api/  (https://api.mistral.ai/v1/chat/completions, Bearer)
+        Provider(
+            "mistral",
+            "https://api.mistral.ai/v1/chat/completions",
+            ("MISTRAL_API_KEY",),
+            "openai",
+            "max_tokens",
+            "mistralai",
+        ),
+        # Ollama http://localhost:11434/v1, LM Studio http://localhost:1234/v1 (OpenAI-compatible, no key):
+        # https://docs.ollama.com/api/openai-compatibility  https://lmstudio.ai/docs/app/api/endpoints/openai
+        Provider("local", "", (), "openai", "max_tokens", ""),
+    )
+}
 DIRECT = tuple(n for n in PROVIDERS if n not in ("openrouter", "local"))
 
 
 class Price(NamedTuple):
-    inp: float    # USD per input token
-    out: float    # USD per output token
+    inp: float  # USD per input token
+    out: float  # USD per output token
     req: float = 0.0  # USD per request
 
 
@@ -90,13 +133,14 @@ class Ctx:
     def __init__(self, keys=None, prices=None, extract=None):
         self.keys = dict(keys or {})
         self.prices = dict(prices or {})
-        self.extract = extract   # model that extracts names from live answers, only when the user chose one
+        self.extract = extract  # model that extracts names from live answers, only when the user chose one
 
     def __repr__(self):  # never show keys
         return f"Ctx(providers={sorted(self.keys)})"
 
 
 # ---------- model ids ----------
+
 
 def split_model(model: str):
     """'openai:gpt-x' -> ('openai', 'gpt-x'); a bare id or 'openrouter:x' -> ('openrouter', id).
@@ -123,13 +167,17 @@ def check_model(model: str):
     """Raise ValueError for a prefix that looks like a provider but is not one."""
     head, sep, _ = model.partition(":")
     if sep and "/" not in head and head not in PROVIDERS and not head.startswith("~"):
-        raise ValueError(f"unknown provider '{head}' in model '{model}'. Providers: "
-                         + ", ".join(PROVIDERS) + ". A bare id goes to OpenRouter.")
+        raise ValueError(
+            f"unknown provider '{head}' in model '{model}'. Providers: "
+            + ", ".join(PROVIDERS)
+            + ". A bare id goes to OpenRouter."
+        )
     if sep and head in PROVIDERS and not model.partition(":")[2]:
         raise ValueError(f"model '{model}' has no model name after the colon")
 
 
 # ---------- keys ----------
+
 
 def env_value(name):
     k = os.environ.get(name)
@@ -137,6 +185,7 @@ def env_value(name):
         return k or None
     try:  # Windows: a key set with setx lives in the user environment
         import winreg
+
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment") as h:
             return winreg.QueryValueEx(h, name)[0] or None
     except OSError:
@@ -166,6 +215,7 @@ def local_base() -> str:
 
 # ---------- prices ----------
 
+
 def parse_price_args(items):
     """['openai:gpt-x=2.5,10'] -> {'openai:gpt-x': Price(2.5e-6, 1e-5)}. USD per 1M input, output tokens."""
     out = {}
@@ -179,8 +229,10 @@ def parse_price_args(items):
             if not (a >= 0 and b >= 0) or a == float("inf") or b == float("inf"):
                 raise ValueError
         except ValueError:
-            raise ValueError(f"--price '{it}' is not MODEL=IN,OUT. Example: --price openai:gpt-x=2.50,10 "
-                             "(USD per 1 million input and output tokens)") from None
+            raise ValueError(
+                f"--price '{it}' is not MODEL=IN,OUT. Example: --price openai:gpt-x=2.50,10 "
+                "(USD per 1 million input and output tokens)"
+            ) from None
         out[canon(model.strip())] = Price(a / 1e6, b / 1e6)
     return out
 
@@ -195,9 +247,9 @@ def _or_price(entry):
 def _id_variants(mid: str):
     mid = mid.removeprefix("models/")
     yield mid
-    nodate = re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2})$", "", mid)   # claude-x-20251001, gpt-x-2025-08-07
+    nodate = re.sub(r"-(\d{8}|\d{4}-\d{2}-\d{2})$", "", mid)  # claude-x-20251001, gpt-x-2025-08-07
     yield nodate
-    yield re.sub(r"(?<=\d)-(?=\d)", ".", nodate)                # claude-haiku-4-5 -> claude-haiku-4.5
+    yield re.sub(r"(?<=\d)-(?=\d)", ".", nodate)  # claude-haiku-4-5 -> claude-haiku-4.5
 
 
 def price_of(model: str, catalog, overrides=None):
@@ -220,6 +272,7 @@ def price_of(model: str, catalog, overrides=None):
 
 # ---------- HTTP ----------
 
+
 def http_json(url, body=None, key=None, timeout=120, headers=None):
     data = json.dumps(body).encode() if body is not None else None
     h = {"Content-Type": "application/json", "User-Agent": UA}
@@ -233,8 +286,11 @@ def http_json(url, body=None, key=None, timeout=120, headers=None):
         return json.load(f)
 
 
-_CREDIT = re.compile(r"insufficient[_ ](quota|credit|funds|balance)|credit balance is too low|out of credits?|"
-                     r"billing_hard_limit|exceeded your current quota|payment required", re.I)
+_CREDIT = re.compile(
+    r"insufficient[_ ](quota|credit|funds|balance)|credit balance is too low|out of credits?|"
+    r"billing_hard_limit|exceeded your current quota|payment required",
+    re.I,
+)
 
 
 def _post(url, body, key=None, headers=None, timeout=120):
@@ -256,6 +312,7 @@ def _post(url, body, key=None, headers=None, timeout=120):
 
 
 # ---------- adapters ----------
+
 
 def _text(content):
     if isinstance(content, str):
@@ -285,9 +342,9 @@ def _openai_compat(spec, url, key, mid, messages, web, max_tokens):
     except urllib.error.HTTPError as e:
         if e.code != 400 or "temperature" not in body:
             raise
-        e.close()   # some models (reasoning models) refuse temperature: retry once without it, same token parameter
+        e.close()  # some models (reasoning models) refuse temperature: retry once without it, same token parameter
         body.pop("temperature")
-        body[spec.token_param] = max(max_tokens, 1200)   # reasoning tokens count against the limit
+        body[spec.token_param] = max(max_tokens, 1200)  # reasoning tokens count against the limit
         j = _post(url, body, key, headers)
     msg = (j.get("choices") or [{}])[0].get("message") or {}
     sources = []
@@ -301,8 +358,7 @@ def _openai_compat(spec, url, key, mid, messages, web, max_tokens):
 
 def _anthropic(spec, url, key, mid, messages, web, max_tokens):
     system = "\n\n".join(m["content"] for m in messages if m["role"] == "system")
-    body = {"model": mid, "max_tokens": max_tokens,
-            "messages": [m for m in messages if m["role"] != "system"]}
+    body = {"model": mid, "max_tokens": max_tokens, "messages": [m for m in messages if m["role"] != "system"]}
     if system:
         body["system"] = system
     if not web:
@@ -311,9 +367,13 @@ def _anthropic(spec, url, key, mid, messages, web, max_tokens):
     try:
         j = _post(url, body, None, hdrs)
     except urllib.error.HTTPError as e:
-        if e.code != 400 or "temperature" not in body or "temperature" not in getattr(e, "mentionscope_text", "").lower():
+        if (
+            e.code != 400
+            or "temperature" not in body
+            or "temperature" not in getattr(e, "mentionscope_text", "").lower()
+        ):
             raise
-        e.close()   # this model does not take a temperature: retry once without it
+        e.close()  # this model does not take a temperature: retry once without it
         body.pop("temperature")
         j = _post(url, body, None, hdrs)
     u = j.get("usage") or {}
@@ -332,14 +392,18 @@ def chat(key, model, messages, web=False, max_tokens=300):
     if prov == "local":
         base = local_base()
         try:
-            text, sources, _, _ = _openai_compat(spec, base + "/chat/completions", None, mid, messages, False, max_tokens)
+            text, sources, _, _ = _openai_compat(
+                spec, base + "/chat/completions", None, mid, messages, False, max_tokens
+            )
         except urllib.error.HTTPError:
             raise
         except (urllib.error.URLError, OSError) as e:
             why = str(getattr(e, "reason", e)) or type(e).__name__
-            raise Unreachable(f"could not reach the local model server at {base} ({why}). Is it running? "
-                              "Ollama: start it (ollama serve) and pull the model; LM Studio: start its local server. "
-                              f"If it listens elsewhere, set {LOCAL_ENV}.") from None
+            raise Unreachable(
+                f"could not reach the local model server at {base} ({why}). Is it running? "
+                "Ollama: start it (ollama serve) and pull the model; LM Studio: start its local server. "
+                f"If it listens elsewhere, set {LOCAL_ENV}."
+            ) from None
         return text, [], 0.0
     k = ctx.keys.get(prov)
     if not k:
@@ -368,7 +432,10 @@ def _openrouter(key, model, messages, web, max_tokens):
         else:
             raise
     msg = (j.get("choices") or [{}])[0].get("message") or {}
-    sources = [a["url_citation"]["url"] for a in msg.get("annotations") or []
-               if a.get("type") == "url_citation" and (a.get("url_citation") or {}).get("url")]
+    sources = [
+        a["url_citation"]["url"]
+        for a in msg.get("annotations") or []
+        if a.get("type") == "url_citation" and (a.get("url_citation") or {}).get("url")
+    ]
     c = (j.get("usage") or {}).get("cost")
     return msg.get("content") or "", sources, (float(c) if c is not None else None)

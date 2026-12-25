@@ -1,4 +1,5 @@
 """One test per bug found in the 2026-12-24 QA pass, so none of them comes back."""
+
 import json
 import os
 import subprocess
@@ -52,7 +53,9 @@ class BrandIndependentResults(unittest.TestCase):
 
 class Robots(unittest.TestCase):
     def test_stacked_user_agents_share_rules(self):
-        self.assertEqual(blocked_bots("User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n"), ["GPTBot", "ClaudeBot"])
+        self.assertEqual(
+            blocked_bots("User-agent: GPTBot\nUser-agent: ClaudeBot\nDisallow: /\n"), ["GPTBot", "ClaudeBot"]
+        )
 
     def test_wildcard_comment_and_star_pattern(self):
         self.assertEqual(len(blocked_bots("User-agent: *\nDisallow: /\n")), 11)
@@ -66,8 +69,16 @@ class Robots(unittest.TestCase):
         self.assertNotIn("GPTBot", blocked_bots("User-agent: *\nDisallow: /\n\nUser-agent: GPTBot\nAllow: /\n"))
 
     def test_html_soft_404_is_not_a_robots_file(self):
-        rep = analyze("a.test", "https://a.test/", 200, "<html><title>Some title</title></html>",
-                      404, "", 200, "<!DOCTYPE html><html><body>Not found</body></html>")
+        rep = analyze(
+            "a.test",
+            "https://a.test/",
+            200,
+            "<html><title>Some title</title></html>",
+            404,
+            "",
+            200,
+            "<!DOCTYPE html><html><body>Not found</body></html>",
+        )
         ids = {f.id for f in rep.findings}
         self.assertIn("robots_txt", ids)
         self.assertNotIn("ai_bots_allowed", ids)
@@ -89,8 +100,9 @@ class Urls(unittest.TestCase):
         self.assertFalse(ids["ai_bots_allowed"].passed)  # robots.txt still checked
 
     def test_small_static_page_is_not_called_js_rendered(self):
-        rep = analyze("e.test", "https://e.test/", 200, "<html><title>Example Domain</title><h1>Hi</h1></html>",
-                      404, "", 404, "")
+        rep = analyze(
+            "e.test", "https://e.test/", 200, "<html><title>Example Domain</title><h1>Hi</h1></html>", 404, "", 404, ""
+        )
         ids = {f.id for f in rep.findings if not f.passed}
         self.assertIn("content_depth", ids)
         self.assertNotIn("server_rendered", ids)
@@ -103,9 +115,11 @@ class Urls(unittest.TestCase):
 class Encoding(unittest.TestCase):
     def test_bom_and_utf16_files(self):
         d = tempfile.mkdtemp()
-        for name, data in (("bom.txt", "\ufeffbest plumber\n".encode("utf-8")),
-                           ("u16.txt", "best plumber\n".encode("utf-16")),
-                           ("cp.txt", "İstanbul çilingir\n".encode("cp1254"))):
+        for name, data in (
+            ("bom.txt", "\ufeffbest plumber\n".encode("utf-8")),
+            ("u16.txt", "best plumber\n".encode("utf-16")),
+            ("cp.txt", "İstanbul çilingir\n".encode("cp1254")),
+        ):
             p = os.path.join(d, name)
             with open(p, "wb") as f:
                 f.write(data)
@@ -142,9 +156,15 @@ class CliErrors(unittest.TestCase):
         bad = os.path.join(d, "bad.json")
         with open(bad, "w") as f:
             f.write("[1, 2]")
-        for args in (["scan", "--file", "nope.txt"], ["visibility", "--brand", "A", "--questions", "nope.txt"],
-                     ["fix", "nope.json"], ["fix", bad], ["vizibility"], ["scan", "--workers", "0", "a.com"],
-                     ["visibility", "--brand", "A", "--out", "nope.jsonl", "--report"]):
+        for args in (
+            ["scan", "--file", "nope.txt"],
+            ["visibility", "--brand", "A", "--questions", "nope.txt"],
+            ["fix", "nope.json"],
+            ["fix", bad],
+            ["vizibility"],
+            ["scan", "--workers", "0", "a.com"],
+            ["visibility", "--brand", "A", "--out", "nope.jsonl", "--report"],
+        ):
             code, out, err = cli(*args)
             self.assertNotEqual(code, 0, args)
             self.assertNotIn("Traceback", err, args)
@@ -161,25 +181,35 @@ class CliErrors(unittest.TestCase):
 
 class FixFiles(unittest.TestCase):
     def test_script_block_cannot_be_broken(self):
-        f = {"name": "X", "url": "https://x.example",
-             "faqs": [{"q": "q", "a": "<!--<script> </script> & </SCRIPT >"}]}
+        f = {"name": "X", "url": "https://x.example", "faqs": [{"q": "q", "a": "<!--<script> </script> & </SCRIPT >"}]}
         html = fixgen.schema_html(f)
-        inner = html[len('<script type="application/ld+json">\n'):-len("\n</script>\n")]
+        inner = html[len('<script type="application/ld+json">\n') : -len("\n</script>\n")]
         self.assertNotIn("<", inner)
-        self.assertEqual(json.loads(inner)["@graph"][1]["mainEntity"][0]["acceptedAnswer"]["text"],
-                         "<!--<script> </script> & </SCRIPT >")
+        self.assertEqual(
+            json.loads(inner)["@graph"][1]["mainEntity"][0]["acceptedAnswer"]["text"],
+            "<!--<script> </script> & </SCRIPT >",
+        )
 
     def test_markdown_cannot_be_broken(self):
-        t = fixgen.llms_txt({"name": "A\n# injected", "url": "https://a.example",
-                             "services": [{"name": "x](javascript:alert(1)", "url": "javascript:alert(1)"}]})
+        t = fixgen.llms_txt(
+            {
+                "name": "A\n# injected",
+                "url": "https://a.example",
+                "services": [{"name": "x](javascript:alert(1)", "url": "javascript:alert(1)"}],
+            }
+        )
         self.assertTrue(t.startswith("# A # injected\n"))
         self.assertNotRegex(t, r"(?<!\\)\]\(javascript")  # no live link: the bracket is escaped
         self.assertNotIn("(javascript:alert(1))", t)
 
     def test_bad_shapes_give_plain_errors_and_no_folder(self):
-        for facts in ({"name": "X"}, {"name": "X", "url": "x.example"}, {"name": "X", "url": "https://x.example", "address": "Boston"},
-                      {"name": "X", "url": "https://x.example", "services": [{"url": "https://x.example/a"}]},
-                      {"name": "X", "url": "https://x.example", "faqs": [{"q": "no answer"}]}):
+        for facts in (
+            {"name": "X"},
+            {"name": "X", "url": "x.example"},
+            {"name": "X", "url": "https://x.example", "address": "Boston"},
+            {"name": "X", "url": "https://x.example", "services": [{"url": "https://x.example/a"}]},
+            {"name": "X", "url": "https://x.example", "faqs": [{"q": "no answer"}]},
+        ):
             with self.assertRaises(ValueError):
                 fixgen.schema(facts)
         d = tempfile.mkdtemp()
@@ -218,8 +248,16 @@ class Money(unittest.TestCase):
 
     def test_budget_overshoot_is_bounded_by_workers(self):
         chat = lambda *a, **k: ('{"recommendations": []}', [], 0.05)
-        v.run([f"q{i}" for i in range(200)], ["m"], v.Brand("A1"), self.out, budget=1.0, workers=6,
-              chat_fn=chat, log=self.quiet)
+        v.run(
+            [f"q{i}" for i in range(200)],
+            ["m"],
+            v.Brand("A1"),
+            self.out,
+            budget=1.0,
+            workers=6,
+            chat_fn=chat,
+            log=self.quiet,
+        )
         spent = sum(r["cost"] for r in v.load_results(self.out))
         self.assertLessEqual(spent, 1.0 + 6 * 0.05 + 1e-9)
 
@@ -231,9 +269,18 @@ class Money(unittest.TestCase):
             if calls["n"] == 5:
                 raise urllib.error.HTTPError("u", 402, "no credit", {}, None)
             return '{"recommendations": []}', [], 0.01
+
         with self.assertRaises(SystemExit):
-            v.run([f"q{i}" for i in range(50)], ["m"], v.Brand("A1"), self.out, budget=10, workers=3,
-                  chat_fn=chat, log=self.quiet)
+            v.run(
+                [f"q{i}" for i in range(50)],
+                ["m"],
+                v.Brand("A1"),
+                self.out,
+                budget=10,
+                workers=3,
+                chat_fn=chat,
+                log=self.quiet,
+            )
         self.assertEqual(len(v.load_results(self.out)), calls["n"])  # every call made is written
 
     def test_live_extract_failure_does_not_repeat_the_search(self):
@@ -244,7 +291,9 @@ class Money(unittest.TestCase):
                 searches["n"] += 1
                 return "Acme is great.", ["https://acme.com/a"], 0.02
             raise urllib.error.HTTPError("u", 500, "boom", {}, None)
+
         import mentionscope.visibility as mod
+
         sleep, mod.time.sleep = mod.time.sleep, lambda *_: None
         try:
             r = v.ask("k", "m", "q", v.Brand("Acme", domain="acme.com"), "live", chat)

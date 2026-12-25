@@ -27,25 +27,32 @@ Run 'mentionscope <command> -h' for every option.
 """
 
 
-TRUNC_NOTE = (f"Truncated: the homepage is larger than {MAX_BYTES // 1_000_000} MB, so only the first part was read. "
-              "The page-content checks (schema, title, headings, text) were not scored; crawler access was.")
+TRUNC_NOTE = (
+    f"Truncated: the homepage is larger than {MAX_BYTES // 1_000_000} MB, so only the first part was read. "
+    "The page-content checks (schema, title, headings, text) were not scored; crawler access was."
+)
 
 
 def _md(r):
-    lines = [f"# GEO readiness: {r.domain}", "",
-             f"Readiness **{r.readiness}/100** (gap score {r.score}). HTTP {r.http}.", ""]
+    lines = [
+        f"# GEO readiness: {r.domain}",
+        "",
+        f"Readiness **{r.readiness}/100** (gap score {r.score}). HTTP {r.http}.",
+        "",
+    ]
     if r.truncated:
         lines += [TRUNC_NOTE, ""]
-    lines += [
-             "| Check | Result | Detail |", "|---|---|---|"]
+    lines += ["| Check | Result | Detail |", "|---|---|---|"]
     for f in r.findings:
         lines.append(f"| {f.id} | {'pass' if f.passed else f'FAIL (+{f.weight})'} | {f.detail} |")
     return "\n".join(lines)
 
 
 def scan_main(argv):
-    ap = argparse.ArgumentParser(prog="mentionscope scan",
-        description="Check how ready a site is for AI search crawlers (ChatGPT, Perplexity, AI Overviews).")
+    ap = argparse.ArgumentParser(
+        prog="mentionscope scan",
+        description="Check how ready a site is for AI search crawlers (ChatGPT, Perplexity, AI Overviews).",
+    )
     ap.add_argument("target", nargs="+", help="domain(s), or with --file a text file of domains")
     ap.add_argument("--file", action="store_true", help="treat the first argument as a file, one domain per line")
     ap.add_argument("--format", choices=["table", "json", "csv", "md"], default="table")
@@ -53,8 +60,9 @@ def scan_main(argv):
     a = ap.parse_args(argv)
 
     if a.file:
-        domains = [x.strip() for x in read_text(a.target[0]).splitlines()
-                   if x.strip() and not x.lstrip().startswith("#")]
+        domains = [
+            x.strip() for x in read_text(a.target[0]).splitlines() if x.strip() and not x.lstrip().startswith("#")
+        ]
         if not domains:
             ap.error(f"no domains found in {a.target[0]}")
     else:
@@ -69,8 +77,14 @@ def scan_main(argv):
         w = csv.writer(sys.stdout)
         w.writerow(["domain", "readiness", "failed_checks", "truncated"])
         for r in reps:
-            w.writerow([r.domain, r.readiness, "; ".join(f.id for f in r.findings if not f.passed),
-                        "true" if r.truncated else "false"])
+            w.writerow(
+                [
+                    r.domain,
+                    r.readiness,
+                    "; ".join(f.id for f in r.findings if not f.passed),
+                    "true" if r.truncated else "false",
+                ]
+            )
     elif a.format == "md":
         print("\n\n".join(_md(r) for r in reps))
     else:
@@ -92,6 +106,7 @@ def _dispatch(argv):
         return 0
     if argv[0] in ("-V", "--version"):
         from . import __version__
+
         print("mentionscope " + __version__)
         return 0
     cmd = argv[0]
@@ -110,8 +125,11 @@ def _dispatch(argv):
     elif "." in cmd or "://" in cmd or cmd.startswith("-"):
         return scan_main(argv)  # 'mentionscope example.com' still works
     else:
-        print(f"mentionscope: unknown command '{cmd}'. Commands: {', '.join(COMMANDS)}. "
-              "To scan a site, give its domain (example.com).", file=sys.stderr)
+        print(
+            f"mentionscope: unknown command '{cmd}'. Commands: {', '.join(COMMANDS)}. "
+            "To scan a site, give its domain (example.com).",
+            file=sys.stderr,
+        )
         return 2
     return run_cmd(argv[1:])
 

@@ -5,6 +5,7 @@ This expands services x places x intents into plain questions, so the same set
 can be measured month after month. Edit the output by hand before measuring:
 remove what no buyer would ask, add the questions your sales team hears.
 """
+
 from __future__ import annotations
 
 import itertools
@@ -13,29 +14,48 @@ import itertools
 # {a_service} is the service with "a" or "an" in front (English only).
 TEMPLATES = {
     "en": {
-        "best": (["best {service} in {place}", "who is the best {service} in {place}?",
-                  "top rated {service} {place}"],
-                 ["best {service}", "who is the best {service}?", "top rated {service} companies"]),
-        "trust": (["most reliable {service} in {place}", "which {service} in {place} has the best reviews?"],
-                  ["most reliable {service}", "which {service} has the best reviews?"]),
-        "need": (["I need {a_service} in {place}, who should I call?", "recommend {a_service} near {place}"],
-                 ["I need {a_service}, who should I call?", "recommend {a_service}"]),
-        "price": (["affordable {service} in {place}", "how much does {service} cost in {place} and who offers it?"],
-                  ["affordable {service}", "how much does {service} cost and who offers it?"]),
-        "compare": (["{service} companies in {place} compared", "alternatives to the big {service} firms in {place}"],
-                    ["{service} companies compared", "alternatives to the big {service} firms"]),
+        "best": (
+            ["best {service} in {place}", "who is the best {service} in {place}?", "top rated {service} {place}"],
+            ["best {service}", "who is the best {service}?", "top rated {service} companies"],
+        ),
+        "trust": (
+            ["most reliable {service} in {place}", "which {service} in {place} has the best reviews?"],
+            ["most reliable {service}", "which {service} has the best reviews?"],
+        ),
+        "need": (
+            ["I need {a_service} in {place}, who should I call?", "recommend {a_service} near {place}"],
+            ["I need {a_service}, who should I call?", "recommend {a_service}"],
+        ),
+        "price": (
+            ["affordable {service} in {place}", "how much does {service} cost in {place} and who offers it?"],
+            ["affordable {service}", "how much does {service} cost and who offers it?"],
+        ),
+        "compare": (
+            ["{service} companies in {place} compared", "alternatives to the big {service} firms in {place}"],
+            ["{service} companies compared", "alternatives to the big {service} firms"],
+        ),
     },
     "tr": {
-        "best": (["{place} en iyi {service}", "{place} en iyi {service} hangisi?", "{place} {service} tavsiye"],
-                 ["en iyi {service}", "en iyi {service} hangisi?", "{service} tavsiye"]),
-        "trust": (["{place} güvenilir {service}", "{place} yorumları en iyi {service} kim?"],
-                  ["güvenilir {service}", "yorumları en iyi {service} kim?"]),
-        "need": (["{place} {service} arıyorum kime gideyim?", "{place} yakınında {service} önerir misin?"],
-                 ["{service} arıyorum kime gideyim?", "{service} önerir misin?"]),
-        "price": (["{place} uygun fiyatlı {service}", "{place} {service} fiyatları ve firmalar"],
-                  ["uygun fiyatlı {service}", "{service} fiyatları ve firmalar"]),
-        "compare": (["{place} {service} firmaları karşılaştırma", "{place} büyük {service} firmalarına alternatif"],
-                    ["{service} firmaları karşılaştırma", "büyük {service} firmalarına alternatif"]),
+        "best": (
+            ["{place} en iyi {service}", "{place} en iyi {service} hangisi?", "{place} {service} tavsiye"],
+            ["en iyi {service}", "en iyi {service} hangisi?", "{service} tavsiye"],
+        ),
+        "trust": (
+            ["{place} güvenilir {service}", "{place} yorumları en iyi {service} kim?"],
+            ["güvenilir {service}", "yorumları en iyi {service} kim?"],
+        ),
+        "need": (
+            ["{place} {service} arıyorum kime gideyim?", "{place} yakınında {service} önerir misin?"],
+            ["{service} arıyorum kime gideyim?", "{service} önerir misin?"],
+        ),
+        "price": (
+            ["{place} uygun fiyatlı {service}", "{place} {service} fiyatları ve firmalar"],
+            ["uygun fiyatlı {service}", "{service} fiyatları ve firmalar"],
+        ),
+        "compare": (
+            ["{place} {service} firmaları karşılaştırma", "{place} büyük {service} firmalarına alternatif"],
+            ["{service} firmaları karşılaştırma", "büyük {service} firmalarına alternatif"],
+        ),
     },
 }
 
@@ -99,8 +119,11 @@ def build(services, places=("",), lang="en", intents=None, brand="", competitors
     if brand and "versus" in intents:
         for comp, tpl in itertools.product(competitors, x["versus"]):
             if comp.strip():
-                add(tpl.format(brand=brand, competitor=comp.strip(),
-                               brand_mi=_tr_mi(brand), competitor_mi=_tr_mi(comp.strip())))
+                add(
+                    tpl.format(
+                        brand=brand, competitor=comp.strip(), brand_mi=_tr_mi(brand), competitor_mi=_tr_mi(comp.strip())
+                    )
+                )
     if "problem" in intents:
         for prob, tpl in itertools.product(problems, x["problem"]):
             if prob.strip():
@@ -114,26 +137,41 @@ def build(services, places=("",), lang="en", intents=None, brand="", competitors
         if not svc:
             continue
         with_place, without = t[intent]
-        for tpl in (with_place if place else without):
+        for tpl in with_place if place else without:
             add(tpl.format(service=svc, place=place, a_service=_article(svc)))
     return out
 
 
 def main(argv=None):
     import argparse
-    ap = argparse.ArgumentParser(prog="mentionscope questions",
-        description="Expand services x places x intents into buyer questions, one per line.")
+
+    ap = argparse.ArgumentParser(
+        prog="mentionscope questions",
+        description="Expand services x places x intents into buyer questions, one per line.",
+    )
     ap.add_argument("--service", action="append", required=True, help='e.g. "emergency plumber" (repeatable)')
     ap.add_argument("--place", action="append", default=[], help='e.g. "Boston" (repeatable)')
     ap.add_argument("--brand", default="", help="your brand: adds review and 'is it reliable' questions")
     ap.add_argument("--competitor", action="append", default=[], help="adds 'X or you?' questions (repeatable)")
-    ap.add_argument("--problem", action="append", default=[],
-                    help='the buyer\'s problem, e.g. "fix a burst pipe"; in Turkish write it as a noun, e.g. "su kaçağı" (repeatable)')
-    ap.add_argument("--audience", action="append", default=[],
-                    help='a narrow buyer group, e.g. "restaurants" (repeatable); narrow questions are easier to win')
+    ap.add_argument(
+        "--problem",
+        action="append",
+        default=[],
+        help='the buyer\'s problem, e.g. "fix a burst pipe"; in Turkish write it as a noun, e.g. "su kaçağı" (repeatable)',
+    )
+    ap.add_argument(
+        "--audience",
+        action="append",
+        default=[],
+        help='a narrow buyer group, e.g. "restaurants" (repeatable); narrow questions are easier to win',
+    )
     ap.add_argument("--lang", choices=sorted(TEMPLATES), default="en")
-    ap.add_argument("--intent", action="append", choices=sorted(list(TEMPLATES["en"]) + list(EXTRA["en"])),
-                    help="limit to some intents")
+    ap.add_argument(
+        "--intent",
+        action="append",
+        choices=sorted(list(TEMPLATES["en"]) + list(EXTRA["en"])),
+        help="limit to some intents",
+    )
     ap.add_argument("--out", help="write to this file (UTF-8) instead of the screen")
     a = ap.parse_args(argv)
     qs = build(a.service, a.place or [""], a.lang, a.intent, a.brand, a.competitor, a.problem, a.audience)

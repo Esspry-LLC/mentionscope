@@ -9,8 +9,10 @@ GOOD = """<html lang="en"><head><title>Acme Plumbing - Boston</title>
 <script type="application/ld+json">{"@type":"FAQPage","dateModified":"2026-12-01"}</script></head>
 <body><h1>Acme Plumbing</h1><p>%s</p></body></html>""" % ("word " * 200)
 
+
 def run(html, llms=(200, "# Acme\n> plumbing"), robots=(200, "User-agent: *\nAllow: /\nSitemap: https://a/s.xml")):
     return analyze("acme.test", "https://acme.test", 200, html, llms[0], llms[1], robots[0], robots[1])
+
 
 class T(unittest.TestCase):
     def test_good_site_scores_clean(self):
@@ -38,6 +40,7 @@ class T(unittest.TestCase):
         html = GOOD.replace('"LocalBusiness"', '"WebSite"').replace('"FAQPage"', '"WebPage"')
         failed = [f.id for f in run(html).findings if not f.passed]
         self.assertIn("schema_specific", failed)
+
 
 if __name__ == "__main__":
     unittest.main()

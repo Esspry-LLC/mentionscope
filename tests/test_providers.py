@@ -1,4 +1,5 @@
 """0.4.0: direct providers and local models. Everything runs against a fake urlopen; no network, no keys."""
+
 import contextlib
 import io
 import json
@@ -50,7 +51,11 @@ class FakeNet:
 
 
 def oa_reply(text=ANSWER, pt=100, ct=50, **extra):
-    return {"choices": [{"message": {"content": text}}], "usage": {"prompt_tokens": pt, "completion_tokens": ct}, **extra}
+    return {
+        "choices": [{"message": {"content": text}}],
+        "usage": {"prompt_tokens": pt, "completion_tokens": ct},
+        **extra,
+    }
 
 
 def an_reply(text=ANSWER, i=100, o=50):
@@ -119,12 +124,14 @@ class Adapters(unittest.TestCase):
         self.assertAlmostEqual(cost, 100 * 2e-6 + 50 * 10e-6)
 
     def test_openai_compatible_vendors(self):
-        urls = {"gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-                "xai": "https://api.x.ai/v1/chat/completions",
-                "deepseek": "https://api.deepseek.com/chat/completions",
-                "groq": "https://api.groq.com/openai/v1/chat/completions",
-                "mistral": "https://api.mistral.ai/v1/chat/completions",
-                "perplexity": "https://api.perplexity.ai/chat/completions"}
+        urls = {
+            "gemini": "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+            "xai": "https://api.x.ai/v1/chat/completions",
+            "deepseek": "https://api.deepseek.com/chat/completions",
+            "groq": "https://api.groq.com/openai/v1/chat/completions",
+            "mistral": "https://api.mistral.ai/v1/chat/completions",
+            "perplexity": "https://api.perplexity.ai/chat/completions",
+        }
         for prov, url in urls.items():
             with self.subTest(prov):
                 (text, src, cost), net = run_chat(f"{prov}:m1", lambda u, h, b: oa_reply(pt=10, ct=5))
@@ -140,8 +147,11 @@ class Adapters(unittest.TestCase):
             self.assertEqual(P.find_key("gemini"), "k2")
 
     def test_perplexity_live_sources(self):
-        reply = oa_reply("Acme is good.", citations=["https://acme.com/a", "https://yelp.com/b"],
-                         search_results=[{"title": "t", "url": "https://yelp.com/b"}, {"url": "https://x.org/c"}])
+        reply = oa_reply(
+            "Acme is good.",
+            citations=["https://acme.com/a", "https://yelp.com/b"],
+            search_results=[{"title": "t", "url": "https://yelp.com/b"}, {"url": "https://x.org/c"}],
+        )
         (text, src, cost), net = run_chat("perplexity:sonar", lambda u, h, b: reply, web=True)
         self.assertEqual(src, ["https://acme.com/a", "https://yelp.com/b", "https://x.org/c"])
         self.assertNotIn("temperature", net.calls[0][2])
@@ -165,16 +175,27 @@ class Adapters(unittest.TestCase):
 
     def test_local_custom_url(self):
         net = FakeNet(lambda u, h, b: oa_reply())
-        with mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:1234/v1/"}), \
-                mock.patch.object(P.urllib.request, "urlopen", net):
+        with (
+            mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:1234/v1/"}),
+            mock.patch.object(P.urllib.request, "urlopen", net),
+        ):
             P.chat(P.Ctx(), "local:qwen", MSGS)
         self.assertEqual(net.calls[0][0], "http://localhost:1234/v1/chat/completions")
         with mock.patch.dict(os.environ, {P.LOCAL_ENV: "ftp://x"}), self.assertRaises(ValueError):
             P.local_base()
 
     def test_openrouter_unchanged(self):
-        reply = {"choices": [{"message": {"content": "hi", "annotations": [
-            {"type": "url_citation", "url_citation": {"url": "https://a.com"}}]}}], "usage": {"cost": 0.003}}
+        reply = {
+            "choices": [
+                {
+                    "message": {
+                        "content": "hi",
+                        "annotations": [{"type": "url_citation", "url_citation": {"url": "https://a.com"}}],
+                    }
+                }
+            ],
+            "usage": {"cost": 0.003},
+        }
         net = FakeNet(lambda u, h, b: reply)
         with mock.patch.object(P.urllib.request, "urlopen", net):
             out = P.chat(P.Ctx({"openrouter": SECRET}), "openai/gpt-x", MSGS, web=True)
@@ -196,6 +217,7 @@ class Adapters(unittest.TestCase):
             if n["i"] == 1:
                 raise http_error(u, 400, b'{"error":"temperature unsupported"}')
             return oa_reply()
+
         (text, _, _), net = run_chat("openai:gpt-x", handler)
         self.assertNotIn("temperature", net.calls[1][2])
         # OpenAI reasoning models reject max_tokens: the retry keeps max_completion_tokens
@@ -212,12 +234,14 @@ class Adapters(unittest.TestCase):
                 if n["i"] == 1:
                     raise http_error(u, 400, b"temperature is not supported")
                 return oa_reply()
+
             _, net = run_chat(f"{prov}:m", handler)
             self.assertEqual(set(k for k in net.calls[1][2] if "tokens" in k), {param}, prov)
 
     def test_a_second_400_is_final(self):
         def handler(u, h, b):
             raise http_error(u, 400, b"bad request")
+
         with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
         self.assertEqual(r["error"], "HTTP 400")
@@ -230,6 +254,7 @@ class Adapters(unittest.TestCase):
             if n["i"] == 1:
                 raise http_error(u, 400, b'{"error":{"message":"`temperature` is deprecated for this model"}}')
             return an_reply()
+
         (text, _, cost), net = run_chat("anthropic:claude-x", handler)
         self.assertEqual(len(net.calls), 2)
         self.assertIn("temperature", net.calls[0][2])
@@ -239,6 +264,7 @@ class Adapters(unittest.TestCase):
     def test_anthropic_400_for_another_reason_is_final(self):
         def handler(u, h, b):
             raise http_error(u, 400, b'{"error":{"message":"max_tokens too large"}}')
+
         net = FakeNet(handler)
         with mock.patch.object(P.urllib.request, "urlopen", net):
             r = v.ask(ctx_for("anthropic:c"), "anthropic:c", "q?", BRAND)
@@ -248,6 +274,7 @@ class Adapters(unittest.TestCase):
     def test_key_never_in_url_or_error_text(self):
         def boom(u, h, b):
             raise http_error(u, 401, b"bad key")
+
         net = FakeNet(boom)
         with mock.patch.object(P.urllib.request, "urlopen", net):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
@@ -257,11 +284,15 @@ class Adapters(unittest.TestCase):
         self.assertNotIn(SECRET, repr(ctx_for("openai:gpt-x")))
 
     def test_credit_problems_become_402(self):
-        for code, body in ((429, b'{"error":{"code":"insufficient_quota"}}'),
-                           (400, b'{"error":{"message":"Your credit balance is too low"}}')):
+        for code, body in (
+            (429, b'{"error":{"code":"insufficient_quota"}}'),
+            (400, b'{"error":{"message":"Your credit balance is too low"}}'),
+        ):
             with self.subTest(code):
+
                 def handler(u, h, b):
                     raise http_error(u, code, body)
+
                 with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)):
                     r = v.ask(ctx_for("anthropic:c"), "anthropic:c", "q?", BRAND)
                 self.assertEqual(r["error"], "HTTP 402")
@@ -269,8 +300,11 @@ class Adapters(unittest.TestCase):
     def test_plain_429_stays_429(self):
         def handler(u, h, b):
             raise http_error(u, 429, b"slow down")
-        with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)), \
-                mock.patch.object(v.time, "sleep", lambda s: None):
+
+        with (
+            mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)),
+            mock.patch.object(v.time, "sleep", lambda s: None),
+        ):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
         self.assertEqual(r["error"], "HTTP 429")
 
@@ -288,14 +322,16 @@ class Prices(unittest.TestCase):
                 P.parse_price_args([bad])
 
     def test_lookup_maps_vendor_ids_onto_openrouter_ids(self):
-        cat = {"openai/gpt-x": {"pricing": {"prompt": "0.000002", "completion": "0.00001"}},
-               "anthropic/claude-haiku-4.5": {"pricing": {"prompt": "0.000001", "completion": "0.000005", "request": "0"}},
-               "google/gemini-x": {"pricing": {"prompt": "0.0000001", "completion": "0.0000004"}}}
+        cat = {
+            "openai/gpt-x": {"pricing": {"prompt": "0.000002", "completion": "0.00001"}},
+            "anthropic/claude-haiku-4.5": {"pricing": {"prompt": "0.000001", "completion": "0.000005", "request": "0"}},
+            "google/gemini-x": {"pricing": {"prompt": "0.0000001", "completion": "0.0000004"}},
+        }
         self.assertEqual(P.price_of("openai:gpt-x", cat).inp, 2e-6)
         self.assertEqual(P.price_of("anthropic:claude-haiku-4-5-20251001", cat).out, 5e-6)
         self.assertEqual(P.price_of("gemini:gemini-x", cat).out, 4e-7)
         self.assertIsNone(P.price_of("openai:unknown", cat))
-        self.assertIsNone(P.price_of("groq:llama-x", cat))   # no OpenRouter mapping: needs --price
+        self.assertIsNone(P.price_of("groq:llama-x", cat))  # no OpenRouter mapping: needs --price
         self.assertEqual(P.price_of("local:q", {}), P.Price(0.0, 0.0))
 
     def test_override_wins(self):
@@ -321,16 +357,31 @@ class Cli(unittest.TestCase):
         self.catalog = {"openai/gpt-x": {"pricing": {"prompt": "0.000002", "completion": "0.00001"}}}
 
     def run_cli(self, *args, env=None, handler=None, catalog=None):
-        argv = ["visibility", "--brand", "Acme", "--domain", "acme.com", "--questions", self.q, "--out", self.out,
-                "--workers", "2", *args]
+        argv = [
+            "visibility",
+            "--brand",
+            "Acme",
+            "--domain",
+            "acme.com",
+            "--questions",
+            self.q,
+            "--out",
+            self.out,
+            "--workers",
+            "2",
+            *args,
+        ]
         net = FakeNet(handler or (lambda u, h, b: oa_reply()))
         keyed = dict(env or {})
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(P.urllib.request, "urlopen", net), \
-                mock.patch.object(v, "models_catalog", lambda: self.catalog if catalog is None else catalog), \
-                mock.patch.object(P, "env_value", lambda n: keyed.get(n)), \
-                mock.patch.dict(os.environ, {}, clear=False), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+        with (
+            mock.patch.object(P.urllib.request, "urlopen", net),
+            mock.patch.object(v, "models_catalog", lambda: self.catalog if catalog is None else catalog),
+            mock.patch.object(P, "env_value", lambda n: keyed.get(n)),
+            mock.patch.dict(os.environ, {}, clear=False),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
             os.environ.pop(P.LOCAL_ENV, None)
             code = cli.main(argv)
         return code, out.getvalue(), err.getvalue(), net
@@ -356,8 +407,7 @@ class Cli(unittest.TestCase):
         self.assertIn("MODEL=IN,OUT", err)
 
     def test_live_mode_rules(self):
-        code, _, err, net = self.run_cli("--models", "openai:gpt-x", "--mode", "live",
-                                         env={"OPENAI_API_KEY": SECRET})
+        code, _, err, net = self.run_cli("--models", "openai:gpt-x", "--mode", "live", env={"OPENAI_API_KEY": SECRET})
         self.assertEqual(code, 2)
         self.assertIn("live mode", err)
         self.assertEqual(net.calls, [])
@@ -369,9 +419,19 @@ class Cli(unittest.TestCase):
         def handler(u, h, b):
             seen.append(b["messages"][0]["content"][:20])
             return oa_reply("Acme is great", citations=["https://acme.com/x"])
-        code, out, err, net = self.run_cli("--models", "perplexity:sonar", "--mode", "live", "--price",
-                                           "perplexity:sonar=1,1", "--budget", "5",
-                                           env={"PERPLEXITY_API_KEY": SECRET}, handler=handler)
+
+        code, out, err, net = self.run_cli(
+            "--models",
+            "perplexity:sonar",
+            "--mode",
+            "live",
+            "--price",
+            "perplexity:sonar=1,1",
+            "--budget",
+            "5",
+            env={"PERPLEXITY_API_KEY": SECRET},
+            handler=handler,
+        )
         self.assertEqual(code, 0, err)
         recs = v.load_results(self.out)
         self.assertEqual(recs[0]["provider"], "perplexity")
@@ -395,9 +455,20 @@ class Cli(unittest.TestCase):
             if "api.openai.com" in u:
                 return oa_reply(pt=1000, ct=1000)
             return {"choices": [{"message": {"content": ANSWER}}], "usage": {"cost": 0.0001}}
+
         env = {"OPENAI_API_KEY": "k-oa", "ANTHROPIC_API_KEY": "k-an", "OPENROUTER_API_KEY": "k-or"}
-        code, out, err, net = self.run_cli("--models", "openai:gpt-x,anthropic:c,deepseek/d", "--price",
-                                           "anthropic:c=3,15", "--budget", "1", "--runs", "2", env=env, handler=handler)
+        code, out, err, net = self.run_cli(
+            "--models",
+            "openai:gpt-x,anthropic:c,deepseek/d",
+            "--price",
+            "anthropic:c=3,15",
+            "--budget",
+            "1",
+            "--runs",
+            "2",
+            env=env,
+            handler=handler,
+        )
         self.assertEqual(code, 0, err)
         recs = v.load_results(self.out)
         self.assertEqual({r["provider"] for r in recs}, {"openai", "anthropic", "openrouter"})
@@ -406,7 +477,7 @@ class Cli(unittest.TestCase):
         self.assertAlmostEqual(by["openai:gpt-x"], 1000 * 2e-6 + 1000 * 10e-6)
         self.assertAlmostEqual(by["anthropic:c"], 1000 * 3e-6 + 1000 * 15e-6)
         self.assertLessEqual(sum(r["cost"] for r in recs), 1.0)
-        for c in net.calls:   # each vendor only ever sees its own key
+        for c in net.calls:  # each vendor only ever sees its own key
             blob = json.dumps(c[1])
             if "openai.com" in c[0]:
                 self.assertIn("k-oa", blob)
@@ -420,16 +491,26 @@ class Cli(unittest.TestCase):
 
     def test_budget_stops_a_direct_provider(self):
         env = {"OPENAI_API_KEY": SECRET}
-        code, out, err, net = self.run_cli("--models", "openai:gpt-x", "--runs", "40", "--budget", "0.01",
-                                           "--price", "openai:gpt-x=2000,2000", env=env,
-                                           handler=lambda u, h, b: oa_reply(pt=1, ct=1))
+        code, out, err, net = self.run_cli(
+            "--models",
+            "openai:gpt-x",
+            "--runs",
+            "40",
+            "--budget",
+            "0.01",
+            "--price",
+            "openai:gpt-x=2000,2000",
+            env=env,
+            handler=lambda u, h, b: oa_reply(pt=1, ct=1),
+        )
         recs = v.load_results(self.out)
         self.assertLessEqual(sum(r["cost"] for r in recs), 0.01 + 1e-9)
         self.assertLess(len(recs), 80)
 
     def test_estimate_covers_direct_models_without_a_key(self):
-        code, out, err, net = self.run_cli("--models", "openai:gpt-x,local:q,groq:l", "--estimate", "--price",
-                                           "groq:l=1,1")
+        code, out, err, net = self.run_cli(
+            "--models", "openai:gpt-x,local:q,groq:l", "--estimate", "--price", "groq:l=1,1"
+        )
         self.assertEqual(code, 0, err)
         self.assertIn("openai:gpt-x", out)
         self.assertIn("local:q", out)
@@ -443,9 +524,20 @@ class Cli(unittest.TestCase):
             if "api.openai.com" in u:
                 raise http_error(u, 401)
             return oa_reply()
+
         env = {"OPENAI_API_KEY": "bad", "MISTRAL_API_KEY": "good"}
-        code, out, err, net = self.run_cli("--models", "openai:gpt-x,mistral:m", "--price", "mistral:m=1,1",
-                                           "--runs", "5", "--budget", "5", env=env, handler=handler)
+        code, out, err, net = self.run_cli(
+            "--models",
+            "openai:gpt-x,mistral:m",
+            "--price",
+            "mistral:m=1,1",
+            "--runs",
+            "5",
+            "--budget",
+            "5",
+            env=env,
+            handler=handler,
+        )
         self.assertEqual(code, 0, err)
         recs = v.load_results(self.out)
         self.assertTrue(any(r["model"] == "mistral:m" and "error" not in r for r in recs))
@@ -455,6 +547,7 @@ class Cli(unittest.TestCase):
     def test_401_everywhere_exits_2_with_a_message(self):
         def handler(u, h, b):
             raise http_error(u, 401)
+
         code, out, err, net = self.run_cli("--models", "openai:gpt-x", env={"OPENAI_API_KEY": "bad"}, handler=handler)
         self.assertEqual(code, 2)
         self.assertIn("OPENAI_API_KEY", err)
@@ -468,28 +561,50 @@ class Cli(unittest.TestCase):
             if n["i"] >= 3:
                 raise http_error(u, 429, b'{"error":{"code":"insufficient_quota"}}')
             return oa_reply()
+
         with self.assertRaises(SystemExit) as cm:
-            self.run_cli("--models", "openai:gpt-x", "--runs", "20", "--budget", "5", "--workers", "1",
-                         env={"OPENAI_API_KEY": SECRET}, handler=handler)
+            self.run_cli(
+                "--models",
+                "openai:gpt-x",
+                "--runs",
+                "20",
+                "--budget",
+                "5",
+                "--workers",
+                "1",
+                env={"OPENAI_API_KEY": SECRET},
+                handler=handler,
+            )
         self.assertIn("openai", str(cm.exception))
         self.assertGreaterEqual(len([r for r in v.load_results(self.out) if "error" not in r]), 2)
 
     def test_old_records_count_as_openrouter_and_resume_key_is_unchanged(self):
-        old = {"model": "a/b", "mode": "list", "question": "best plumber?", "brand": "Acme", "run": 0,
-               "cost": 0.01, "answer": "x", "names": ["Acme"], "sources": [], "rank": 1}
+        old = {
+            "model": "a/b",
+            "mode": "list",
+            "question": "best plumber?",
+            "brand": "Acme",
+            "run": 0,
+            "cost": 0.01,
+            "answer": "x",
+            "names": ["Acme"],
+            "sources": [],
+            "rank": 1,
+        }
         with open(self.out, "w", encoding="utf-8") as f:
             f.write(json.dumps(old) + "\n")
         s = v.summarize(v.load_results(self.out), BRAND)
         self.assertEqual(s["by_provider"], {"openrouter": {"answers": 1, "cost": 0.01}})
         self.assertEqual(v.record_provider(old), "openrouter")
         env = {"OPENROUTER_API_KEY": "k", "OPENAI_API_KEY": "k2"}
-        code, out, err, net = self.run_cli("--models", "a/b,openai:gpt-x", "--budget", "5", env=env,
-                                           handler=lambda u, h, b: oa_reply())
+        code, out, err, net = self.run_cli(
+            "--models", "a/b,openai:gpt-x", "--budget", "5", env=env, handler=lambda u, h, b: oa_reply()
+        )
         self.assertEqual(code, 0, err)
         recs = v.load_results(self.out)
         done = [(r["model"], r["question"]) for r in recs if "error" not in r]
         self.assertEqual(len(done), len(set(done)))
-        self.assertEqual(sum(1 for r in recs if r["model"] == "a/b"), 2)   # one old, one new question
+        self.assertEqual(sum(1 for r in recs if r["model"] == "a/b"), 2)  # one old, one new question
         self.assertEqual(sum(1 for r in recs if r["model"] == "openai:gpt-x"), 2)
 
 
@@ -511,6 +626,7 @@ class LocalDown(unittest.TestCase):
         def boom(req, timeout=None):
             calls.append(1)
             raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
+
         with mock.patch.object(P.urllib.request, "urlopen", boom), mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(P.LOCAL_ENV, None)
             r = v.ask(P.Ctx(), "local:llama3.2:3b", "q?", BRAND)
@@ -521,11 +637,15 @@ class LocalDown(unittest.TestCase):
 
     def test_cli_exits_2_with_the_cause_when_nothing_is_reachable(self):
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(P.urllib.request, "urlopen", self.refuse), \
-                mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out,
-                             "--models", "local:x"])
+        with (
+            mock.patch.object(P.urllib.request, "urlopen", self.refuse),
+            mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli.main(
+                ["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out, "--models", "local:x"]
+            )
         self.assertEqual(code, 2)
         self.assertIn("could not reach the local model server at http://localhost:11434/v1", err.getvalue())
         self.assertIn("connection refused", err.getvalue())
@@ -537,17 +657,36 @@ class LocalDown(unittest.TestCase):
             if "localhost" in u:
                 raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
             return oa_reply()
+
         net = FakeNet(handler)
         out, err = io.StringIO(), io.StringIO()
-        with mock.patch.object(P.urllib.request, "urlopen", net), \
-                mock.patch.object(P, "env_value", lambda n: "k" if n == "MISTRAL_API_KEY" else None), \
-                mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}), \
-                contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            code = cli.main(["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out, "--models",
-                             "local:x,mistral:m", "--price", "mistral:m=1,1", "--budget", "5"])
+        with (
+            mock.patch.object(P.urllib.request, "urlopen", net),
+            mock.patch.object(P, "env_value", lambda n: "k" if n == "MISTRAL_API_KEY" else None),
+            mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = cli.main(
+                [
+                    "visibility",
+                    "--brand",
+                    "Acme",
+                    "--questions",
+                    self.q,
+                    "--out",
+                    self.out,
+                    "--models",
+                    "local:x,mistral:m",
+                    "--price",
+                    "mistral:m=1,1",
+                    "--budget",
+                    "5",
+                ]
+            )
         self.assertEqual(code, 0, err.getvalue())
         self.assertIn("could not reach the local model server", out.getvalue())
-        self.assertLessEqual(sum(1 for c in net.calls if "localhost" in c[0]), 2)   # in-flight tries, then skipped
+        self.assertLessEqual(sum(1 for c in net.calls if "localhost" in c[0]), 2)  # in-flight tries, then skipped
         self.assertTrue(any(r["model"] == "mistral:m" and "error" not in r for r in v.load_results(self.out)))
 
 
@@ -566,21 +705,28 @@ class ExtractionStaysWithNamedProviders(unittest.TestCase):
         def env(n):
             read.append(n)
             return "k"
+
         with mock.patch.object(P, "env_value", env):
-            models, catalog, prices, ctx = v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"],
-                                                     False, lambda: {})
+            models, catalog, prices, ctx = v.prepare(
+                "perplexity:sonar", "live", ["perplexity:sonar=1,1"], False, lambda: {}
+            )
         self.assertNotIn("OPENROUTER_API_KEY", read)
         self.assertEqual(set(ctx.keys), {"perplexity"})
         self.assertIsNone(ctx.extract)
 
     def test_opt_in_flag_reads_that_key_and_prices_a_direct_extractor(self):
-        with mock.patch.object(P, "env_value", lambda n: "k" if n in ("PERPLEXITY_API_KEY", "OPENROUTER_API_KEY") else None):
-            models, catalog, prices, ctx = v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"], False,
-                                                     lambda: {}, "openrouter:deepseek/d")
+        with mock.patch.object(
+            P, "env_value", lambda n: "k" if n in ("PERPLEXITY_API_KEY", "OPENROUTER_API_KEY") else None
+        ):
+            models, catalog, prices, ctx = v.prepare(
+                "perplexity:sonar", "live", ["perplexity:sonar=1,1"], False, lambda: {}, "openrouter:deepseek/d"
+            )
         self.assertEqual(set(ctx.keys), {"perplexity", "openrouter"})
         self.assertEqual(ctx.extract, "deepseek/d")
-        with mock.patch.object(P, "env_value", lambda n: "k" if n == "PERPLEXITY_API_KEY" else None), \
-                self.assertRaises(ValueError) as cm:
+        with (
+            mock.patch.object(P, "env_value", lambda n: "k" if n == "PERPLEXITY_API_KEY" else None),
+            self.assertRaises(ValueError) as cm,
+        ):
             v.prepare("perplexity:sonar", "live", ["perplexity:sonar=1,1"], False, lambda: {}, "openrouter:x/y")
         self.assertIn("OPENROUTER_API_KEY", str(cm.exception))
         with mock.patch.object(P, "env_value", lambda n: "k"), self.assertRaises(ValueError) as cm:
@@ -593,6 +739,7 @@ class ExtractionStaysWithNamedProviders(unittest.TestCase):
         def handler(u, h, b):
             seen.append(u)
             return oa_reply("Acme is great", citations=["https://acme.com/x"])
+
         with mock.patch.object(P.urllib.request, "urlopen", FakeNet(handler)):
             ctx = P.Ctx({"perplexity": "k"}, {"perplexity:sonar": P.Price(1e-6, 1e-6)})
             r = v.ask(ctx, "perplexity:sonar", "best plumber?", BRAND, "live")
@@ -606,8 +753,18 @@ class SkippedForBudget(unittest.TestCase):
         logs = []
         out = os.path.join(tempfile.mkdtemp(), "r.jsonl")
         chat = lambda key, model, messages, web=False, max_tokens=300: ('{"recommendations": []}', [], 0.001)
-        v.run(["q1", "q2"], ["cheap", "dear"], BRAND, out, "list", budget=0.5, workers=2, chat_fn=chat,
-              log=logs.append, catalog=cat)
+        v.run(
+            ["q1", "q2"],
+            ["cheap", "dear"],
+            BRAND,
+            out,
+            "list",
+            budget=0.5,
+            workers=2,
+            chat_fn=chat,
+            log=logs.append,
+            catalog=cat,
+        )
         text = "\n".join(logs)
         self.assertIn("warning: dear was not run", text)
         self.assertIn("Raise --budget", text)

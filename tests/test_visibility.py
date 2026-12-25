@@ -20,6 +20,7 @@ def fake_chat(answers):
             names = [n for n in ("Acme Plumbing", "Roto-Rooter", "Mr. Rooter") if n.lower() in text.lower()]
             return json.dumps({"recommendations": names}), [], 0.0001
         return answers[model], (["https://www.yelp.com/x", "https://acmeplumbing.com/about"] if web else []), 0.001
+
     chat_fn.calls = calls
     return chat_fn
 
@@ -74,6 +75,7 @@ class Ask(unittest.TestCase):
         def boom(*a, **k):
             n["c"] += 1
             raise urllib.error.HTTPError("u", 404, "nf", {}, None)
+
         r = v.ask("k", "nope", "q", BRAND, "list", boom)
         self.assertEqual(r["error"], "HTTP 404")
         self.assertEqual(n["c"], 1)
@@ -109,8 +111,13 @@ class Run(unittest.TestCase):
     def test_summary_and_report(self):
         res = [
             {"model": "m1", "question": "q1", "names": ["Acme Plumbing", "Roto-Rooter"], "cost": 0.01},
-            {"model": "m2", "question": "q1", "names": ["roto rooter", "Mr. Rooter"], "cost": 0.01,
-             "sources": ["https://www.yelp.com/a", "https://yelp.com/b"]},
+            {
+                "model": "m2",
+                "question": "q1",
+                "names": ["roto rooter", "Mr. Rooter"],
+                "cost": 0.01,
+                "sources": ["https://www.yelp.com/a", "https://yelp.com/b"],
+            },
             {"model": "m1", "question": "q2", "names": ["W", "X", "Y", "Z", "Acme Plumbing"], "cost": 0.01},
             {"model": "m2", "question": "q3", "error": "HTTP 500", "cost": 0},
         ]
@@ -127,10 +134,14 @@ class Run(unittest.TestCase):
 
 class Estimate(unittest.TestCase):
     def test_estimate_and_free_models(self):
-        cat = {"a/x": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}},
-               "a/y:free": {"pricing": {"prompt": "0", "completion": "0"}},
-               "a/music:free": {"pricing": {"prompt": "0", "completion": "0"},
-                                "architecture": {"output_modalities": ["audio"]}}}
+        cat = {
+            "a/x": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}},
+            "a/y:free": {"pricing": {"prompt": "0", "completion": "0"}},
+            "a/music:free": {
+                "pricing": {"prompt": "0", "completion": "0"},
+                "architecture": {"output_modalities": ["audio"]},
+            },
+        }
         rows, missing = v.estimate(["q"] * 10, ["a/x", "gone/z"], "list", cat)
         self.assertEqual(missing, ["gone/z"])
         self.assertAlmostEqual(rows[0][1], 10 * (170e-6 + 120 * 2e-6))

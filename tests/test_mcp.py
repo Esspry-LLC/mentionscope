@@ -1,4 +1,5 @@
 """The MCP server: protocol (both eras), every tool with fakes, the spend guard, and a real-pipe subprocess check."""
+
 import io
 import json
 import os
@@ -23,8 +24,16 @@ def fake_scan(target):
 
 
 def fake_audit(target, limit=10):
-    return {"site": "x.test", "homepage": "https://x.test/", "discovery": "sitemap", "limit": limit,
-            "summary": {"pages": 0}, "pages": [], "skipped": [], "fixes": []}
+    return {
+        "site": "x.test",
+        "homepage": "https://x.test/",
+        "discovery": "sitemap",
+        "limit": limit,
+        "summary": {"pages": 0},
+        "pages": [],
+        "skipped": [],
+        "fixes": [],
+    }
 
 
 class Chat:
@@ -59,7 +68,10 @@ class Protocol(unittest.TestCase):
         return self.srv.handle(msg)
 
     def test_legacy_initialize(self):
-        r = self.req("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "c", "version": "1"}})
+        r = self.req(
+            "initialize",
+            {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "c", "version": "1"}},
+        )
         res = r["result"]
         self.assertEqual(res["protocolVersion"], "2025-11-25")
         self.assertIn("tools", res["capabilities"])
@@ -114,8 +126,20 @@ class Protocol(unittest.TestCase):
 
     def test_tools_list_is_valid(self):
         tools = self.req("tools/list")["result"]["tools"]
-        self.assertEqual([t["name"] for t in tools], ["scan", "pages", "questions", "fix", "estimate", "visibility_start",
-                                                      "visibility_status", "visibility_report", "compare"])
+        self.assertEqual(
+            [t["name"] for t in tools],
+            [
+                "scan",
+                "pages",
+                "questions",
+                "fix",
+                "estimate",
+                "visibility_start",
+                "visibility_status",
+                "visibility_report",
+                "compare",
+            ],
+        )
         names = set()
         for t in tools:
             self.assertRegex(t["name"], r"^[A-Za-z0-9_.-]{1,64}$")
@@ -140,9 +164,11 @@ class Protocol(unittest.TestCase):
         self.assertTrue(by["visibility_start"]["annotations"]["openWorldHint"])
         self.assertIn("SPENDS", by["visibility_start"]["description"])
         self.assertIn("MUST", by["visibility_start"]["description"])
-        self.assertEqual(set(by["visibility_start"]["inputSchema"]["required"]),
-                         {"questions", "brand", "models", "budget_usd", "confirm_spend"})
-        for t in tools:   # keys never travel as arguments
+        self.assertEqual(
+            set(by["visibility_start"]["inputSchema"]["required"]),
+            {"questions", "brand", "models", "budget_usd", "confirm_spend"},
+        )
+        for t in tools:  # keys never travel as arguments
             self.assertFalse([k for k in t["inputSchema"]["properties"] if "key" in k.lower() or "token" in k.lower()])
 
 
@@ -150,8 +176,14 @@ class Tools(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.mkdtemp()
         self.chat = Chat()
-        self.srv = mcp.Server(root=self.dir, chat_fn=self.chat, catalog_fn=lambda: {"a/b": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}}},
-                              scan_fn=fake_scan, audit_fn=fake_audit, log=lambda m: None)
+        self.srv = mcp.Server(
+            root=self.dir,
+            chat_fn=self.chat,
+            catalog_fn=lambda: {"a/b": {"pricing": {"prompt": "0.000001", "completion": "0.000002"}}},
+            scan_fn=fake_scan,
+            audit_fn=fake_audit,
+            log=lambda m: None,
+        )
 
     def wait(self, job_id, timeout=10):
         end = time.time() + timeout
@@ -208,7 +240,9 @@ class Tools(unittest.TestCase):
         self.assertTrue(call(self.srv, "fix", {"out_dir": out})["isError"])
         self.assertTrue(call(self.srv, "fix", {"facts": {"name": "A"}, "out_dir": out})["isError"])  # no url
         self.assertFalse(os.path.exists(out))
-        self.assertTrue(call(self.srv, "fix", {"facts_path": os.path.join(self.dir, "none.json"), "out_dir": out})["isError"])
+        self.assertTrue(
+            call(self.srv, "fix", {"facts_path": os.path.join(self.dir, "none.json"), "out_dir": out})["isError"]
+        )
         p = os.path.join(self.dir, "f.json")
         with open(p, "w", encoding="utf-8") as fh:
             fh.write("{nope")
@@ -232,11 +266,19 @@ class Tools(unittest.TestCase):
         self.assertTrue(r["isError"])
         self.assertIn("unknown provider", text(r))
         self.assertTrue(call(self.srv, "estimate", {"questions": "/no/such/file.txt"})["isError"])
-        self.assertTrue(call(self.srv, "estimate", {"questions": ["q"], "price": ["bad"], "models": "local:q"})["isError"])
+        self.assertTrue(
+            call(self.srv, "estimate", {"questions": ["q"], "price": ["bad"], "models": "local:q"})["isError"]
+        )
 
     def start_args(self, **kw):
-        a = {"questions": ["best plumber?", "who fixes pipes?"], "brand": "Acme", "models": "local:m", "budget_usd": 1.0,
-             "confirm_spend": True, "out": os.path.join(self.dir, "r.jsonl")}
+        a = {
+            "questions": ["best plumber?", "who fixes pipes?"],
+            "brand": "Acme",
+            "models": "local:m",
+            "budget_usd": 1.0,
+            "confirm_spend": True,
+            "out": os.path.join(self.dir, "r.jsonl"),
+        }
         a.update(kw)
         return a
 
@@ -256,7 +298,9 @@ class Tools(unittest.TestCase):
     def test_start_bad_input(self):
         self.assertTrue(call(self.srv, "visibility_start", self.start_args(budget_usd=0))["isError"])
         self.assertTrue(call(self.srv, "visibility_start", self.start_args(budget_usd="5"))["isError"])
-        self.assertTrue(call(self.srv, "visibility_start", self.start_args(api_key="x"))["isError"])   # keys are not arguments
+        self.assertTrue(
+            call(self.srv, "visibility_start", self.start_args(api_key="x"))["isError"]
+        )  # keys are not arguments
         r = call(self.srv, "visibility_start", self.start_args(models="openai:gpt-x"))
         self.assertTrue(r["isError"])
         self.assertTrue("OPENAI_API_KEY" in text(r) or "price" in text(r))
@@ -276,7 +320,9 @@ class Tools(unittest.TestCase):
         self.assertFalse(rep["isError"])
         self.assertIn("AI visibility: Acme", text(rep))
         self.assertEqual(rep["structuredContent"]["answers"], 4)
-        by_path = call(self.srv, "visibility_report", {"results": info["results_file"], "brand": "Acme", "domain": "acme.com"})
+        by_path = call(
+            self.srv, "visibility_report", {"results": info["results_file"], "brand": "Acme", "domain": "acme.com"}
+        )
         self.assertEqual(by_path["structuredContent"]["domain"], "acme.com")
         # start again on the same file: resume, nothing new is paid
         calls = self.chat.calls
@@ -298,12 +344,17 @@ class Tools(unittest.TestCase):
         self.assertTrue(call(self.srv, "visibility_status", {"job_id": "nope"})["isError"])
         self.assertTrue(call(self.srv, "visibility_status", {})["isError"])
         self.assertTrue(call(self.srv, "visibility_report", {})["isError"])
-        self.assertTrue(call(self.srv, "visibility_report", {"results": os.path.join(self.dir, "none.jsonl"), "brand": "A"})["isError"])
-        self.assertTrue(call(self.srv, "visibility_report", {"results": "x.jsonl"})["isError"])   # brand missing
+        self.assertTrue(
+            call(self.srv, "visibility_report", {"results": os.path.join(self.dir, "none.jsonl"), "brand": "A"})[
+                "isError"
+            ]
+        )
+        self.assertTrue(call(self.srv, "visibility_report", {"results": "x.jsonl"})["isError"])  # brand missing
 
     def test_failed_job_reports_failure(self):
         def boom(key, model, messages, web=False, max_tokens=300):
             raise SystemExit("local says credit ran out")
+
         srv = mcp.Server(root=self.dir, chat_fn=boom, log=lambda m: None)
         r = call(srv, "visibility_start", self.start_args())
         end = time.time() + 5
@@ -318,13 +369,29 @@ class Tools(unittest.TestCase):
         b = os.path.join(self.dir, "b.jsonl")
         for path, names in ((a, ["Rival"]), (b, ["Acme"])):
             with open(path, "w", encoding="utf-8") as fh:
-                fh.write(json.dumps({"model": "m", "mode": "list", "question": "best plumber?", "brand": "Acme", "run": 0,
-                                     "cost": 0, "answer": "x", "names": names, "sources": []}) + "\n")
+                fh.write(
+                    json.dumps(
+                        {
+                            "model": "m",
+                            "mode": "list",
+                            "question": "best plumber?",
+                            "brand": "Acme",
+                            "run": 0,
+                            "cost": 0,
+                            "answer": "x",
+                            "names": names,
+                            "sources": [],
+                        }
+                    )
+                    + "\n"
+                )
         r = call(self.srv, "compare", {"before": a, "after": b, "brand": "Acme"})
         self.assertFalse(r["isError"], text(r))
         self.assertEqual(r["structuredContent"]["pairs"], 1)
         self.assertEqual(len(r["structuredContent"]["gained"]), 1)
-        self.assertTrue(call(self.srv, "compare", {"before": a, "after": os.path.join(self.dir, "none"), "brand": "A"})["isError"])
+        self.assertTrue(
+            call(self.srv, "compare", {"before": a, "after": os.path.join(self.dir, "none"), "brand": "A"})["isError"]
+        )
         self.assertTrue(call(self.srv, "compare", {"before": a, "after": b})["isError"])
 
     def test_no_traceback_in_unexpected_errors(self):
@@ -373,8 +440,10 @@ class PathsStayInsideTheFolder(unittest.TestCase):
         r = call(self.srv, "estimate", {"questions": secret, "models": "local:q"})
         self.assertTrue(r["isError"])
         self.assertNotIn("do not read me", text(r))
-        for tool, args in (("visibility_report", {"results": secret, "brand": "A"}),
-                           ("compare", {"before": secret, "after": secret, "brand": "A"})):
+        for tool, args in (
+            ("visibility_report", {"results": secret, "brand": "A"}),
+            ("compare", {"before": secret, "after": secret, "brand": "A"}),
+        ):
             r = call(self.srv, tool, args)
             self.assertTrue(r["isError"], tool)
 
@@ -389,7 +458,11 @@ class PathsStayInsideTheFolder(unittest.TestCase):
         self.assertEqual(os.listdir(self.outside), [])
 
     def test_out_will_not_append_to_a_file_that_is_not_a_results_file(self):
-        for name, content in (("notes.jsonl", "just my notes\n"), ("json.jsonl", '{"a": 1}\n'), ("list.jsonl", "[1]\n")):
+        for name, content in (
+            ("notes.jsonl", "just my notes\n"),
+            ("json.jsonl", '{"a": 1}\n'),
+            ("list.jsonl", "[1]\n"),
+        ):
             path = os.path.join(self.dir, name)
             with open(path, "w", encoding="utf-8") as f:
                 f.write(content)
@@ -401,8 +474,17 @@ class PathsStayInsideTheFolder(unittest.TestCase):
         self.assertEqual(self.chat.calls, 0)
 
     def test_out_appends_to_a_real_results_file_and_to_a_new_or_empty_one(self):
-        rec = {"model": "local:m", "mode": "list", "question": "old?", "brand": "Acme", "run": 0, "cost": 0.0,
-               "answer": "x", "names": [], "sources": []}
+        rec = {
+            "model": "local:m",
+            "mode": "list",
+            "question": "old?",
+            "brand": "Acme",
+            "run": 0,
+            "cost": 0.0,
+            "answer": "x",
+            "names": [],
+            "sources": [],
+        }
         old = os.path.join(self.dir, "old.jsonl")
         with open(old, "w", encoding="utf-8") as f:
             f.write(json.dumps(rec) + "\n")
@@ -414,7 +496,7 @@ class PathsStayInsideTheFolder(unittest.TestCase):
             job = self.srv.jobs[r["structuredContent"]["job_id"]]
             job["thread"].join(10)
         with open(old, encoding="utf-8") as f:
-            self.assertEqual(len(f.read().splitlines()), 2)   # the old record kept, one new answer appended
+            self.assertEqual(len(f.read().splitlines()), 2)  # the old record kept, one new answer appended
 
     def test_symlink_out_of_the_folder_is_refused(self):
         link = os.path.join(self.dir, "link")
@@ -450,12 +532,17 @@ class Loop(unittest.TestCase):
         return [json.loads(x) for x in out.getvalue().splitlines()]
 
     def test_lines_in_lines_out(self):
-        msgs = self.run_serve([
-            '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}\n',
-            '{"jsonrpc":"2.0","method":"notifications/initialized"}\n',
-            "\n", "not json\n", "[1,2]\n",
-            '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scan","arguments":{"target":"a.test"}}}\n',
-            '{"jsonrpc":"2.0","id":3,"method":"ping"}\n'])
+        msgs = self.run_serve(
+            [
+                '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25"}}\n',
+                '{"jsonrpc":"2.0","method":"notifications/initialized"}\n',
+                "\n",
+                "not json\n",
+                "[1,2]\n",
+                '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scan","arguments":{"target":"a.test"}}}\n',
+                '{"jsonrpc":"2.0","id":3,"method":"ping"}\n',
+            ]
+        )
         by = {m.get("id"): m for m in msgs}
         self.assertIn("result", by[1])
         codes = sorted(m["error"]["code"] for m in msgs if "error" in m)
@@ -465,11 +552,15 @@ class Loop(unittest.TestCase):
 
     def test_cancelled_call_gets_no_answer(self):
         out = io.StringIO()
+
         def slow(t):
             time.sleep(0.3)
             return fake_scan(t)
-        lines = ['{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"scan","arguments":{"target":"a.test"}}}\n',
-                 '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}\n']
+
+        lines = [
+            '{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"scan","arguments":{"target":"a.test"}}}\n',
+            '{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":7}}\n',
+        ]
         mcp.serve(io.StringIO("".join(lines)), out, mcp.Server(scan_fn=slow, log=lambda m: None))
         self.assertEqual(out.getvalue(), "")
 
@@ -480,16 +571,27 @@ class Subprocess(unittest.TestCase):
         for k in list(env):
             if k.endswith("_API_KEY"):
                 del env[k]
-        p = subprocess.Popen([sys.executable, "-m", "mentionscope", "mcp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, env=env)
-        msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
-                {"jsonrpc": "2.0", "method": "notifications/initialized"},
-                {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
-                {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                 "params": {"name": "questions", "arguments": {"services": ["Café"], "places": ["İzmir"]}}},
-                {"jsonrpc": "2.0", "id": 4, "method": "server/discover", "params": {"_meta": META}}]
+        p = subprocess.Popen(
+            [sys.executable, "-m", "mentionscope", "mcp"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            env=env,
+        )
+        msgs = [
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-11-25"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "questions", "arguments": {"services": ["Café"], "places": ["İzmir"]}},
+            },
+            {"jsonrpc": "2.0", "id": 4, "method": "server/discover", "params": {"_meta": META}},
+        ]
         payload = "".join(json.dumps(m) + "\n" for m in msgs).encode()
-        out, err = p.communicate(payload, timeout=60)   # closing stdin is the EOF the server must exit on
+        out, err = p.communicate(payload, timeout=60)  # closing stdin is the EOF the server must exit on
         self.assertEqual(p.returncode, 0, err.decode("utf-8", "replace"))
         raw = out.decode("utf-8")
         self.assertNotIn("\r", raw)
@@ -497,7 +599,7 @@ class Subprocess(unittest.TestCase):
         self.assertEqual(lines[-1], "")
         got = {}
         for ln in lines[:-1]:
-            obj = json.loads(ln)   # every stdout line is one JSON message, nothing else
+            obj = json.loads(ln)  # every stdout line is one JSON message, nothing else
             self.assertEqual(obj["jsonrpc"], "2.0")
             got[obj["id"]] = obj
         self.assertEqual(set(got), {1, 2, 3, 4})

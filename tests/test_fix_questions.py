@@ -25,7 +25,9 @@ class Fix(unittest.TestCase):
         t = fixgen.llms_txt({"name": "X", "url": "https://x.example"})
         self.assertEqual(t, "# X\n")
         g = fixgen.schema({"name": "X", "url": "https://x.example/"})
-        self.assertEqual(g[0], {"@type": "Organization", "@id": "https://x.example/#org", "name": "X", "url": "https://x.example"})
+        self.assertEqual(
+            g[0], {"@type": "Organization", "@id": "https://x.example/#org", "name": "X", "url": "https://x.example"}
+        )
 
     def test_missing_required(self):
         with self.assertRaises(ValueError):
@@ -44,16 +46,30 @@ class Fix(unittest.TestCase):
         """The fixes must actually clear the checks they target."""
         out = tempfile.mkdtemp()
         fixgen.write_all(os.path.join(HERE, "..", "mentionscope", "data", "facts.example.json"), out)
+
         def read(n):
             with open(os.path.join(out, n), encoding="utf-8") as fh:
                 return fh.read()
-        html = ('<html lang="en"><head><title>Acme Plumbing Boston</title>' + read("schema.html") +
-                "</head><body><h1>Acme</h1></body></html>")
+
+        html = (
+            '<html lang="en"><head><title>Acme Plumbing Boston</title>'
+            + read("schema.html")
+            + "</head><body><h1>Acme</h1></body></html>"
+        )
         rep = analyze("acme", "https://acme", 200, html, 200, read("llms.txt"), 200, read("robots-ai.txt"))
         failed = {f.id for f in rep.findings if not f.passed}
-        for check in ("llms_txt", "schema_present", "schema_specific", "schema_entity", "schema_answerable",
-                      "entity_sameas", "ai_bots_allowed", "search_bots_allowed", "sitemap_declared",
-                      "freshness_signal"):
+        for check in (
+            "llms_txt",
+            "schema_present",
+            "schema_specific",
+            "schema_entity",
+            "schema_answerable",
+            "entity_sameas",
+            "ai_bots_allowed",
+            "search_bots_allowed",
+            "sitemap_declared",
+            "freshness_signal",
+        ):
             self.assertNotIn(check, failed)
         body = re.search(r"<script[^>]*>(.*)</script>", read("schema.html"), re.S).group(1)
         json.loads(body)  # valid JSON
@@ -62,7 +78,9 @@ class Fix(unittest.TestCase):
 class Questions(unittest.TestCase):
     def test_expand(self):
         qs = questions.build(["plumber"], ["Boston"], "en", ["best"])
-        self.assertEqual(qs, ["best plumber in Boston", "who is the best plumber in Boston?", "top rated plumber Boston"])
+        self.assertEqual(
+            qs, ["best plumber in Boston", "who is the best plumber in Boston?", "top rated plumber Boston"]
+        )
 
     def test_no_place(self):
         qs = questions.build(["plumber"], [""], "en", ["best", "need"])
@@ -82,9 +100,11 @@ class Questions(unittest.TestCase):
 class Compare(unittest.TestCase):
     def test_before_after(self):
         brand = v.Brand("Acme")
-        before = [{"model": "m", "question": "q1", "names": ["X"]},
-                  {"model": "m", "question": "q2", "names": ["X", "Acme"]},
-                  {"model": "m", "question": "only-before", "names": ["Acme"]}]
+        before = [
+            {"model": "m", "question": "q1", "names": ["X"]},
+            {"model": "m", "question": "q2", "names": ["X", "Acme"]},
+            {"model": "m", "question": "only-before", "names": ["Acme"]},
+        ]
         after = [{"model": "m", "question": "q1", "names": ["Acme"]}, {"model": "m", "question": "q2", "names": ["X"]}]
         md = v.compare_md(before, after, brand)
         self.assertIn("2 identical model + mode + question pairs", md)
@@ -93,7 +113,9 @@ class Compare(unittest.TestCase):
         self.assertIn("No longer named (1)", md)
 
     def test_nothing_shared(self):
-        self.assertIn("cannot be compared", v.compare_md([], [{"model": "m", "question": "q", "names": ["A"]}], v.Brand("A")))
+        self.assertIn(
+            "cannot be compared", v.compare_md([], [{"model": "m", "question": "q", "names": ["A"]}], v.Brand("A"))
+        )
 
 
 if __name__ == "__main__":

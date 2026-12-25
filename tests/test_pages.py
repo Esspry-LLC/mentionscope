@@ -24,6 +24,7 @@ def make_fetcher(site):
             v = (200, v, "application/xml" if url.endswith((".xml", ".gz")) else HTML)
         st, body, ct = v
         return st, url, body.encode("utf-8") if isinstance(body, str) else body, ct
+
     fetcher.calls = calls
     return fetcher
 
@@ -54,8 +55,9 @@ GOOD = page(
     "<a href='https://twitter.com/share?u=1'>tweet</a>.</p></article></main>"
     "<footer><a href='https://other.example/'>ad</a> Updated 2020</footer>",
     head="<meta property='article:modified_time' content='2024-05-01'>"
-         "<script type='application/ld+json'>{\"@type\": \"FAQPage\", \"author\": {\"name\": \"J\"}, "
-         "\"dateModified\": \"2024-05-01\"}</script>")
+    '<script type=\'application/ld+json\'>{"@type": "FAQPage", "author": {"name": "J"}, '
+    '"dateModified": "2024-05-01"}</script>',
+)
 
 BARE = page("<h1>Welcome</h1><h1>Again</h1><p>Hello there friend.</p>")
 
@@ -90,6 +92,7 @@ class Fixtures(unittest.TestCase):
     def test_answer_first_boundaries(self):
         def op(n, extra=""):
             return P.analyze_page("https://a.com/", page(f"<main>{extra}<p>{words(n)}</p></main>"))
+
         self.assertFalse(op(19)["answer_first"])
         self.assertTrue(op(20)["answer_first"])
         self.assertTrue(op(80)["answer_first"])
@@ -100,8 +103,10 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(r["opening_words"], 40)
 
     def test_boilerplate_skipped_for_opening(self):
-        h = page(f"<header><p>{words(30, 'menu')}</p></header><div class='cookie-banner'><p>{words(25, 'cookie')}</p></div>"
-                 f"<p>{words(10)}</p>")
+        h = page(
+            f"<header><p>{words(30, 'menu')}</p></header><div class='cookie-banner'><p>{words(25, 'cookie')}</p></div>"
+            f"<p>{words(10)}</p>"
+        )
         self.assertEqual(P.analyze_page("https://a.com/", h)["opening_words"], 10)
 
     def test_layout_wrapper_class_does_not_hide_content(self):
@@ -109,10 +114,27 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(P.analyze_page("https://a.com/", h)["opening_words"], 30)
 
     def test_question_headings_en_tr(self):
-        for t in ("How does it work", "What is GEO?", "Why bother", "Which plan fits", "When to call", "Who needs it",
-                  "Can I do it myself", "Does it work", "Is it worth it", "Are there fees", "Plain statement?",
-                  "Nasıl çalışır", "Neden önemli", "Hangi paket", "Kim kullanır", "Ne zaman aranır",
-                  "Fiyatlar uygun mu", "Garanti var mı", "Bu iş yapılır mı"):
+        for t in (
+            "How does it work",
+            "What is GEO?",
+            "Why bother",
+            "Which plan fits",
+            "When to call",
+            "Who needs it",
+            "Can I do it myself",
+            "Does it work",
+            "Is it worth it",
+            "Are there fees",
+            "Plain statement?",
+            "Nasıl çalışır",
+            "Neden önemli",
+            "Hangi paket",
+            "Kim kullanır",
+            "Ne zaman aranır",
+            "Fiyatlar uygun mu",
+            "Garanti var mı",
+            "Bu iş yapılır mı",
+        ):
             self.assertTrue(P.is_question_heading(t), t)
         for t in ("Our services", "Pricing", "Contact us", "İletişim", "Hakkımızda", ""):
             self.assertFalse(P.is_question_heading(t), t)
@@ -138,32 +160,40 @@ class Fixtures(unittest.TestCase):
         self.assertEqual(P.analyze_page("https://a.com/", page(unattributed))["quotes"], 0)
 
     def test_outbound_internal_social(self):
-        body = ("<main><p>words here for padding the paragraph out. "
-                "<a href='/pricing'>in</a> <a href='https://www.acme.com/x'>www</a> "
-                "<a href='https://facebook.com/acme'>fb</a> <a href='https://x.com/a'>x</a> "
-                "<a href='https://linkedin.com/in/a'>li</a> <a href='mailto:a@b.co'>m</a> "
-                "<a href='https://nih.gov/a'>one</a> <a href='https://nih.gov/a'>dup</a> "
-                "<a href='https://who.int/b'>two</a></p></main>")
+        body = (
+            "<main><p>words here for padding the paragraph out. "
+            "<a href='/pricing'>in</a> <a href='https://www.acme.com/x'>www</a> "
+            "<a href='https://facebook.com/acme'>fb</a> <a href='https://x.com/a'>x</a> "
+            "<a href='https://linkedin.com/in/a'>li</a> <a href='mailto:a@b.co'>m</a> "
+            "<a href='https://nih.gov/a'>one</a> <a href='https://nih.gov/a'>dup</a> "
+            "<a href='https://who.int/b'>two</a></p></main>"
+        )
         r = P.analyze_page("https://acme.com/blog", page(body))
         self.assertEqual(r["outbound_links"], ["https://nih.gov/a", "https://who.int/b"])
 
     def test_date_and_author_signals(self):
         none = P.analyze_page("https://a.com/", page("<main><p>nothing</p></main>"))
         self.assertFalse(none["date"] or none["author"])
-        for body, head in (("<main><time datetime='2024-01-01'>Jan</time></main>", ""),
-                           ("<main><p>Last updated 3 May</p></main>", ""),
-                           ("<main><p>Son güncelleme 3 Mayıs</p></main>", ""),
-                           ("<main></main>", "<meta property='article:modified_time' content='2024'>"),
-                           ("<main></main>", "<script type='application/ld+json'>{\"datePublished\": \"2024\"}</script>")):
+        for body, head in (
+            ("<main><time datetime='2024-01-01'>Jan</time></main>", ""),
+            ("<main><p>Last updated 3 May</p></main>", ""),
+            ("<main><p>Son güncelleme 3 Mayıs</p></main>", ""),
+            ("<main></main>", "<meta property='article:modified_time' content='2024'>"),
+            ("<main></main>", '<script type=\'application/ld+json\'>{"datePublished": "2024"}</script>'),
+        ):
             self.assertTrue(P.analyze_page("https://a.com/", page(body, head))["date"], body + head)
-        for body, head in (("<main><a rel='author' href='/j'>J</a></main>", ""),
-                           ("<main><div class='post-byline'>x</div></main>", ""),
-                           ("<main></main>", "<script type='application/ld+json'>{\"author\": \"J\"}</script>")):
+        for body, head in (
+            ("<main><a rel='author' href='/j'>J</a></main>", ""),
+            ("<main><div class='post-byline'>x</div></main>", ""),
+            ("<main></main>", '<script type=\'application/ld+json\'>{"author": "J"}</script>'),
+        ):
             self.assertTrue(P.analyze_page("https://a.com/", page(body, head))["author"], body + head)
 
     def test_schema_types_detected(self):
-        ld = ("<script type='application/ld+json'>{\"@graph\": [{\"@type\": \"Article\"}, "
-              "{\"@type\": [\"Organization\", \"HowTo\"]}]}</script>")
+        ld = (
+            '<script type=\'application/ld+json\'>{"@graph": [{"@type": "Article"}, '
+            '{"@type": ["Organization", "HowTo"]}]}</script>'
+        )
         r = P.analyze_page("https://a.com/", page("<main></main>", ld))
         self.assertEqual(r["schema_found"], ["Article", "HowTo", "Organization"])
         self.assertTrue(r["checks"]["schema_type"])
@@ -172,16 +202,26 @@ class Fixtures(unittest.TestCase):
 
 class Discovery(unittest.TestCase):
     def test_robots_sitemap_line_and_same_host_filter(self):
-        f = make_fetcher({
-            "https://acme.com/": GOOD,
-            "https://acme.com/robots.txt": "User-agent: *\nAllow: /\nSitemap: https://acme.com/maps/main.xml\n",
-            "https://acme.com/maps/main.xml": urlset("https://acme.com/a", "https://evil.com/b", "https://acme.com/c",
-                                                      "http://acme.com/a#frag", "https://acme.com/logo.png",
-                                                      "https://www.acme.com/d")})
+        f = make_fetcher(
+            {
+                "https://acme.com/": GOOD,
+                "https://acme.com/robots.txt": "User-agent: *\nAllow: /\nSitemap: https://acme.com/maps/main.xml\n",
+                "https://acme.com/maps/main.xml": urlset(
+                    "https://acme.com/a",
+                    "https://evil.com/b",
+                    "https://acme.com/c",
+                    "http://acme.com/a#frag",
+                    "https://acme.com/logo.png",
+                    "https://www.acme.com/d",
+                ),
+            }
+        )
         home, urls, how = P.discover("acme.com", 10, f)
         self.assertEqual(home, "https://acme.com/")
         # evil.com dropped, image dropped, http/#frag duplicate of /a dropped, www counts as the same host
-        self.assertEqual(urls, ["https://acme.com/", "https://acme.com/a", "https://acme.com/c", "https://www.acme.com/d"])
+        self.assertEqual(
+            urls, ["https://acme.com/", "https://acme.com/a", "https://acme.com/c", "https://www.acme.com/d"]
+        )
         self.assertEqual(how, "sitemap")
         self.assertNotIn("https://acme.com/sitemap.xml", f.calls)
 
@@ -191,7 +231,9 @@ class Discovery(unittest.TestCase):
         f = make_fetcher({"https://acme.com/": GOOD, "https://acme.com/sitemap.xml": idx, **kids})
         _, urls, _ = P.discover("acme.com", 50, f)
         self.assertEqual(len(urls), 1 + P.MAX_CHILD_SITEMAPS)
-        self.assertEqual(sum(1 for c in f.calls if c.endswith(tuple(f"s{i}.xml" for i in range(8)))), P.MAX_CHILD_SITEMAPS)
+        self.assertEqual(
+            sum(1 for c in f.calls if c.endswith(tuple(f"s{i}.xml" for i in range(8)))), P.MAX_CHILD_SITEMAPS
+        )
 
     def test_gzip_sitemap(self):
         gz = gzip.compress(urlset("https://acme.com/zipped").encode())
@@ -210,8 +252,10 @@ class Discovery(unittest.TestCase):
         self.assertIn("https://acme.com/about", urls)
 
     def test_no_sitemap_falls_back_to_homepage_links(self):
-        home = page("<main><a href='/about'>a</a><a href='https://acme.com/contact'>c</a>"
-                    "<a href='https://other.com/x'>o</a><a href='/img.jpg'>i</a><a href='#top'>t</a></main>")
+        home = page(
+            "<main><a href='/about'>a</a><a href='https://acme.com/contact'>c</a>"
+            "<a href='https://other.com/x'>o</a><a href='/img.jpg'>i</a><a href='#top'>t</a></main>"
+        )
         f = make_fetcher({"https://acme.com/": home})
         _, urls, how = P.discover("acme.com", 10, f)
         self.assertEqual(urls, ["https://acme.com/", "https://acme.com/about", "https://acme.com/contact"])
@@ -228,23 +272,29 @@ class Discovery(unittest.TestCase):
 
 
 def site_fixture():
-    return make_fetcher({
-        "https://acme.com/": GOOD,
-        "https://acme.com/robots.txt": "Sitemap: https://acme.com/sitemap.xml",
-        "https://acme.com/sitemap.xml": urlset("https://acme.com/bare", "https://acme.com/file", "https://acme.com/gone",
-                                               "https://acme.com/json"),
-        "https://acme.com/bare": BARE,
-        "https://acme.com/file": (200, b"%PDF-1.4", "application/pdf"),
-        "https://acme.com/gone": (404, "", HTML),
-        "https://acme.com/json": (200, "{\"a\": 1}", "application/json")})
+    return make_fetcher(
+        {
+            "https://acme.com/": GOOD,
+            "https://acme.com/robots.txt": "Sitemap: https://acme.com/sitemap.xml",
+            "https://acme.com/sitemap.xml": urlset(
+                "https://acme.com/bare", "https://acme.com/file", "https://acme.com/gone", "https://acme.com/json"
+            ),
+            "https://acme.com/bare": BARE,
+            "https://acme.com/file": (200, b"%PDF-1.4", "application/pdf"),
+            "https://acme.com/gone": (404, "", HTML),
+            "https://acme.com/json": (200, '{"a": 1}', "application/json"),
+        }
+    )
 
 
 class Audit(unittest.TestCase):
     def test_audit_skips_non_html_and_errors(self):
         r = P.audit("acme.com", 10, 2, site_fixture())
         self.assertEqual([p["url"] for p in r["pages"]], ["https://acme.com/", "https://acme.com/bare"])
-        self.assertEqual(sorted(x["url"] for x in r["skipped"]),
-                         ["https://acme.com/file", "https://acme.com/gone", "https://acme.com/json"])
+        self.assertEqual(
+            sorted(x["url"] for x in r["skipped"]),
+            ["https://acme.com/file", "https://acme.com/gone", "https://acme.com/json"],
+        )
         s = r["summary"]
         self.assertEqual(s["pages"], 2)
         self.assertEqual(s["average_score"], (100 + r["pages"][1]["score"]) / 2)
@@ -292,9 +342,13 @@ class Cli(unittest.TestCase):
         return subprocess.run([sys.executable, "-m", "mentionscope", *args], capture_output=True, cwd=ROOT, timeout=60)
 
     def test_limit_range_and_bad_input(self):
-        for args in (["pages", "acme.com", "--limit", "0"], ["pages", "acme.com", "--limit", "51"],
-                     ["pages", "acme.com", "--limit", "x"], ["pages", "acme.com", "--workers", "0"],
-                     ["pages", "not a domain"]):
+        for args in (
+            ["pages", "acme.com", "--limit", "0"],
+            ["pages", "acme.com", "--limit", "51"],
+            ["pages", "acme.com", "--limit", "x"],
+            ["pages", "acme.com", "--workers", "0"],
+            ["pages", "not a domain"],
+        ):
             p = self.run_cli(*args)
             self.assertEqual(p.returncode, 2, args)
             self.assertNotIn(b"Traceback", p.stderr)
@@ -303,6 +357,7 @@ class Cli(unittest.TestCase):
         out = self.run_cli("--help").stdout.decode("utf-8")
         self.assertIn("mentionscope pages", out)
         from mentionscope import cli
+
         self.assertIn("pages", cli.COMMANDS)
         p = self.run_cli("bad command")
         self.assertEqual(p.returncode, 2)
