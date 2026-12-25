@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "mentionscope"
-version = "0.4.0"
+version = "0.5.0"
 description = "Open-source GEO tool and AI visibility tracker: measure whether ChatGPT, Claude, Gemini and Perplexity recommend your brand, with confidence intervals and a budget cap."
 readme = "README.md"
 license = { text = "MIT" }

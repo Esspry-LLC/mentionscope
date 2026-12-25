@@ -31,6 +31,29 @@ class Manifests(unittest.TestCase):
         self.assertEqual(sj["version"], __version__)
         self.assertEqual(sj["packages"][0]["version"], __version__)
         self.assertIn(f"## [{__version__}]", text("CHANGELOG.md"))
+        self.assertRegex(text("CITATION.cff"), rf"(?m)^version: {re.escape(__version__)}$")
+
+    def test_citation_names_the_company_as_author_and_the_license(self):
+        c = text("CITATION.cff")
+        self.assertIn('name: "ESSPRY LLC"', c)
+        self.assertIn("license: MIT", c)
+        self.assertIn("https://github.com/Esspry-LLC/mentionscope", c)
+        self.assertRegex(c, r"(?m)^date-released: \d{4}-\d{2}-\d{2}$")
+
+    def test_package_is_typed_and_metadata_is_complete(self):
+        self.assertTrue(os.path.isfile(os.path.join(ROOT, "mentionscope", "py.typed")))
+        py = text("pyproject.toml")
+        self.assertIn('"Typing :: Typed"', py)
+        for v in ("3.10", "3.11", "3.12", "3.13", "3.14"):
+            self.assertIn(f'"Programming Language :: Python :: {v}"', py)
+        self.assertIn("Development Status :: 3 - Alpha", py)
+        self.assertIn("Documentation = ", py)
+        self.assertIn("dependencies = []", py)
+        self.assertIn("[dependency-groups]", py)
+
+    def test_issue_chooser_points_questions_at_discussions(self):
+        cfg = text(".github", "ISSUE_TEMPLATE", "config.yml")
+        self.assertIn("https://github.com/Esspry-LLC/mentionscope/discussions", cfg)
 
     def test_mcp_servers_start_the_same_command(self):
         claude = load(".claude-plugin", "plugin.json")["mcpServers"]["mentionscope"]

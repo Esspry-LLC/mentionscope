@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use mentionscope in research or in a report, please cite it as below."
+title: "mentionscope"
+type: software
+abstract: >-
+  Open-source GEO tool and AI visibility tracker. Measures whether AI assistants recommend a brand,
+  with Wilson confidence intervals and significance tests, and checks the site files and pages
+  that AI crawlers read.
+version: 0.5.0
+date-released: 2026-12-25
+license: MIT
+repository-code: "https://github.com/Esspry-LLC/mentionscope"
+url: "https://github.com/Esspry-LLC/mentionscope"
+authors:
+  - name: "ESSPRY LLC"
+    website: "https://esspryllc.com"
+keywords:
+  - generative engine optimization
+  - GEO
+  - AI visibility
+  - AI search
+  - llms.txt

@@ -2,7 +2,7 @@
 
 # MCP server reference
 
-`mentionscope mcp` starts an MCP server over stdio (one JSON message per line). Version 0.4.0. It answers protocol 2026-07-28 (stateless, `_meta`, `server/discover`) and the earlier 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 (initialize handshake). It has 9 tools and no resources or prompts.
+`mentionscope mcp` starts an MCP server over stdio (one JSON message per line). Version 0.5.0. It answers protocol 2026-07-28 (stateless, `_meta`, `server/discover`) and the earlier 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05 (initialize handshake). It has 9 tools and no resources or prompts.
 
 File access is limited to the folder the server was started in, or `MENTIONSCOPE_MCP_ROOT`. API keys come from environment variables only, never from tool arguments.
 

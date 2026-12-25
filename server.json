@@ -3,7 +3,7 @@
   "name": "io.github.Esspry-LLC/mentionscope",
   "title": "mentionscope",
   "description": "GEO tools: AI-crawler scan, page audit, buyer questions, llms.txt/JSON-LD, AI visibility tracking.",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "websiteUrl": "https://github.com/Esspry-LLC/mentionscope",
   "repository": {
     "url": "https://github.com/Esspry-LLC/mentionscope",
@@ -14,7 +14,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "mentionscope",
-      "version": "0.4.0",
+      "version": "0.5.0",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

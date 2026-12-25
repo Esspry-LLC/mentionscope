@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Questions
+    url: https://github.com/Esspry-LLC/mentionscope/discussions
+    about: Ask how to use mentionscope or share what you measured.
   - name: Security issue
     url: mailto:info@esspryllc.com
     about: Please report security problems privately.
