@@ -462,7 +462,17 @@ class NoClientNames(unittest.TestCase):
             if n.strip() and not n.startswith("#")
         ]
         self.assertTrue(names)
-        for base in ("mentionscope", "tests", "skills", "examples", ".claude-plugin", ".github"):
+        for base in (
+            "mentionscope",
+            "tests",
+            "skills",
+            "examples",
+            ".claude-plugin",
+            ".github",
+            "docs",
+            "schemas",
+            "scripts",
+        ):
             for dp, _, fs in os.walk(os.path.join(ROOT, base)):
                 for fn in fs:
                     if fn.endswith((".py", ".md", ".json", ".txt", ".toml", ".yml")):
@@ -470,7 +480,18 @@ class NoClientNames(unittest.TestCase):
                             low = f.read().lower()
                         for n in names:
                             self.assertNotIn(n, low, f"a private name appears in {fn}")
-        for fn in ("README.md", "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "pyproject.toml"):
+        for fn in (
+            "README.md",
+            "CHANGELOG.md",
+            "CONTRIBUTING.md",
+            "SECURITY.md",
+            "pyproject.toml",
+            "ROADMAP.md",
+            "SUPPORT.md",
+            "PRIVACY.md",
+            "CITATION.cff",
+            "action.yml",
+        ):
             with open(os.path.join(ROOT, fn), encoding="utf-8") as f:
                 low = f.read().lower()
             for n in names:

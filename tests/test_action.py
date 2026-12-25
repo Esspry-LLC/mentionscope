@@ -4,7 +4,9 @@ The workflows themselves only run on GitHub; these tests catch the mistakes that
 (an unpinned action, a missing permissions block, an input that was renamed) and exercise scripts/action_report.py.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -205,7 +207,8 @@ class ReportScript(unittest.TestCase):
                             json.dump(a, f)
                     paths.append(p)
                 argv += ["--pages", *paths, "--page-domains", *[f"site{i}.test" for i in range(len(audits))]]
-            code = R.main(argv)
+            with contextlib.redirect_stdout(io.StringIO()):  # the ::error lines are for the runner, not the test log
+                code = R.main(argv)
             with open(os.path.join(d, "s.md"), encoding="utf-8") as f:
                 summary = f.read()
             with open(os.path.join(d, "o.txt"), encoding="utf-8") as f:
