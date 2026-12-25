@@ -32,7 +32,7 @@ The four columns are the MCP tool annotations `readOnlyHint`, `destructiveHint`,
 
 **Scan a site for AI-crawler readiness**
 
-Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Sends three GET requests to the site you name (homepage, /llms.txt, /robots.txt). Free; needs no key. Returns readiness 0-100 (higher is better), the HTTP status and every check with its pass or fail and a detail.
+Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Sends three GET requests to the site you name (homepage, /llms.txt, /robots.txt). Refuses private, local and cloud-metadata addresses. Free; needs no key. Returns readiness 0-100 (higher is better), the HTTP status and every check with its pass or fail and a detail.
 
 Annotations: read-only yes, destructive no, idempotent yes, open world yes.
 
@@ -44,7 +44,7 @@ Annotations: read-only yes, destructive no, idempotent yes, open world yes.
 
 **Audit how citable a site's pages are**
 
-Read up to `limit` pages of a site (found through its sitemap) and score each 0-100 on how easy it is for an AI answer to quote: direct opening answer, question headings, sources, dates, authorship, schema. Sends GET requests to the site you name and can take 30 seconds or more on big sites. Free; needs no key. Returns a markdown audit and JSON with per-page scores, a site summary and a fix list.
+Read up to `limit` pages of a site (found through its sitemap) and score each 0-100 on how easy it is for an AI answer to quote: direct opening answer, question headings, sources, dates, authorship, schema. Sends GET requests to the site you name (refuses private, local and cloud-metadata addresses) and can take 30 seconds or more on big sites. Free; needs no key. Returns a markdown audit and JSON with per-page scores, a site summary and a fix list.
 
 Annotations: read-only yes, destructive no, idempotent yes, open world yes.
 

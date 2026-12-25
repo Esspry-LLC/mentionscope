@@ -14,7 +14,7 @@ import urllib.request
 from dataclasses import asdict, dataclass, field
 from urllib.parse import quote, urlsplit
 
-from . import __version__
+from . import __version__, netguard
 
 UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
 TIMEOUT = 15
@@ -242,11 +242,22 @@ def origin_of(url: str) -> str:
     return f"{p.scheme}://{p.netloc}".lower()
 
 
-def fetch(url: str):
-    """(status, final_url, text). status is int, or 'ERR:<Type>' on failure."""
+def _open(req, guard):
+    """urlopen, or (with a guard) the same but the guard sees the address first and again at every redirect."""
+    if guard is None:
+        return urllib.request.urlopen(req, timeout=TIMEOUT, context=_ctx)
+    guard(req.full_url)
+    return netguard.opener(guard, _ctx).open(req, timeout=TIMEOUT)
+
+
+def fetch(url: str, guard=None):
+    """(status, final_url, text). status is int, or 'ERR:<Type>' on failure.
+
+    guard, if given, is called with every URL before it is fetched (redirects included) and may raise to refuse it.
+    """
     req = urllib.request.Request(ascii_url(url), headers={"User-Agent": UA, "Accept": "text/html,*/*"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_ctx) as r:
+        with _open(req, guard) as r:
             raw = r.read(MAX_BYTES)
             enc = r.headers.get_content_charset() or "utf-8"
             text = Text(raw.decode(enc, "replace"))
@@ -259,7 +270,7 @@ def fetch(url: str):
         return f"ERR:{type(e).__name__}", None, ""
 
 
-def fetch_raw(url: str, max_bytes: int | None = None):
+def fetch_raw(url: str, max_bytes: int | None = None, guard=None):
     """(status, final_url, body_bytes, content_type): like fetch() but undecoded, for sitemaps and pages.
 
     Reads at most max_bytes (default MAX_BYTES); a body of exactly that length was cut off.
@@ -268,7 +279,7 @@ def fetch_raw(url: str, max_bytes: int | None = None):
     max_bytes = max_bytes or MAX_BYTES
     req = urllib.request.Request(ascii_url(url), headers={"User-Agent": UA, "Accept": "text/html,application/xml,*/*"})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_ctx) as r:
+        with _open(req, guard) as r:
             return r.status, r.geturl(), r.read(max_bytes), r.headers.get("Content-Type", "") or ""
     except urllib.error.HTTPError as e:
         with e:
@@ -562,20 +573,20 @@ def analyze(
     return rep
 
 
-def scan(target: str) -> Report:
+def scan(target: str, guard=None) -> Report:
     host, origin, page = normalize(target)
     if not host:
         rep = Report(domain=str(target).strip() or "(empty)", url="", http="invalid input", unreachable=True)
         rep.findings.append(Finding("reachable", 100, False, "not a domain or URL"))
         return rep
-    status, final, html = fetch(page)
+    status, final, html = fetch(page, guard)
     cut = bool(getattr(html, "truncated", False))
     if final:
         origin = origin_of(final)  # follow redirects such as acme.com -> www.acme.com
     if status not in WALL_CODES and (not isinstance(status, int) or status >= 400 or final is None):
         return analyze(host, page, status, "", None, "", None, "")
-    ls, _, lt = fetch(origin + "/llms.txt")
-    rs, _, rt = fetch(origin + "/robots.txt")
+    ls, _, lt = fetch(origin + "/llms.txt", guard)
+    rs, _, rt = fetch(origin + "/robots.txt", guard)
     return analyze(host, page, status, html, ls, lt, rs, rt, truncated=cut)
 
 

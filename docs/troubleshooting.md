@@ -102,6 +102,10 @@ Check the server is running: `/mcp` in Claude Code, the MCP settings in other cl
 
 MCP tools read and write only inside the folder the server was started in, or `MENTIONSCOPE_MCP_ROOT`. Use a relative path such as `results/run1.jsonl`. Result files must end in `.jsonl`, and an existing file is appended to only if it is already a mentionscope results file.
 
+### "resolves to ... an address on a private or local network"
+
+The MCP `scan` and `pages` tools refuse localhost and private addresses unless the server was started with `MENTIONSCOPE_MCP_ALLOW_PRIVATE=1`. The command line has no such limit: `mentionscope scan 192.168.1.20` works.
+
 ### "confirm_spend must be true"
 
 `visibility_start` spends money and refuses to run without `confirm_spend=true` and a `budget_usd`. The agent should call `estimate` first and get your agreement to the cost.

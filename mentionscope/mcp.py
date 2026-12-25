@@ -17,8 +17,9 @@ import sys
 import threading
 import time
 import uuid
+from functools import partial
 
-from . import __version__, fixgen, scanner
+from . import __version__, fixgen, netguard, scanner
 from . import pages as pages_mod
 from . import questions as questions_mod
 from . import visibility as V
@@ -168,7 +169,7 @@ TOOLS = [
         "title": "Scan a site for AI-crawler readiness",
         "description": "Check whether AI crawlers (GPTBot, ClaudeBot, PerplexityBot, Google-Extended and others) can read a site: "
         "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Sends three GET requests to the "
-        "site you name (homepage, /llms.txt, /robots.txt). Free; needs no key. Returns readiness 0-100 (higher is "
+        "site you name (homepage, /llms.txt, /robots.txt). Refuses private, local and cloud-metadata addresses. Free; needs no key. Returns readiness 0-100 (higher is "
         "better), the HTTP status and every check with its pass or fail and a detail.",
         "inputSchema": _obj({"target": {**STR, "description": "Domain or URL, e.g. acme.com"}}, ["target"]),
         "annotations": _ann("Scan a site for AI-crawler readiness", True, True),
@@ -178,7 +179,7 @@ TOOLS = [
         "title": "Audit how citable a site's pages are",
         "description": "Read up to `limit` pages of a site (found through its sitemap) and score each 0-100 on how easy it is "
         "for an AI answer to quote: direct opening answer, question headings, sources, dates, authorship, schema. "
-        "Sends GET requests to the site you name and can take 30 seconds or more on big sites. Free; needs no key. "
+        "Sends GET requests to the site you name (refuses private, local and cloud-metadata addresses) and can take 30 seconds or more on big sites. Free; needs no key. "
         "Returns a markdown audit and JSON with per-page scores, a site summary and a fix list.",
         "inputSchema": _obj(
             {
@@ -405,14 +406,27 @@ class ToolError(Exception):
 
 
 class Server:
-    def __init__(self, chat_fn=None, catalog_fn=None, scan_fn=None, audit_fn=None, log=None, root=None):
+    def __init__(
+        self, chat_fn=None, catalog_fn=None, scan_fn=None, audit_fn=None, log=None, root=None, allow_private=None
+    ):
         # Every path a tool reads or writes must stay inside this folder (the server's working folder by default,
         # or MENTIONSCOPE_MCP_ROOT, which only the person who starts the server can set).
         self.root = os.path.realpath(root or os.environ.get("MENTIONSCOPE_MCP_ROOT") or os.getcwd())
         self.chat_fn = chat_fn or V.chat
         self.catalog_fn = catalog_fn
-        self.scan_fn = scan_fn or scanner.scan
-        self.audit_fn = audit_fn or pages_mod.audit
+        # scan and pages fetch whatever address the agent names. By default only public sites are allowed; the person
+        # who starts the server can lift that with MENTIONSCOPE_MCP_ALLOW_PRIVATE=1 (for checking a staging box).
+        if allow_private is None:
+            allow_private = os.environ.get("MENTIONSCOPE_MCP_ALLOW_PRIVATE", "").strip() == "1"
+        self.allow_private = allow_private
+        guard = None if allow_private else netguard.check_url
+        self.scan_fn = scan_fn or partial(scanner.scan, guard=guard)
+        self.audit_fn = audit_fn or partial(
+            pages_mod.audit, fetcher=partial(scanner.fetch_raw, guard=guard) if guard else scanner.fetch_raw
+        )
+        # a test double passed in as scan_fn or audit_fn makes no requests, so it needs no pre-check
+        self._guard_scan = None if scan_fn else guard
+        self._guard_audit = None if audit_fn else guard
         self.log = log or (lambda m: print("mentionscope mcp: " + m, file=sys.stderr, flush=True))
         self.jobs = {}
         self.lock = threading.Lock()
@@ -530,8 +544,23 @@ class Server:
             self.log(f"tool {name} failed: {type(e).__name__}: {e}")
             return fail(f"{name} failed ({type(e).__name__}). Check the arguments and try again.")
 
+    @staticmethod
+    def _check_target(guard, target):
+        """Refuse a private or local target before any request is made."""
+        if guard is None or not isinstance(target, str):
+            return
+        _, origin, _ = scanner.normalize(target)
+        if origin:
+            try:
+                guard(origin + "/")
+            except netguard.BlockedTarget as e:
+                raise ToolError(str(e)) from None
+
     def tool_scan(self, a):
+        self._check_target(self._guard_scan, a["target"])
         r = self.scan_fn(a["target"])
+        if str(r.http) == "ERR:BlockedTarget":
+            raise ToolError("the site redirected to a private or local address, so it was not fetched")
         d = r.to_dict()
         failed = [f for f in r.findings if not f.passed]
         text = [f"{d['domain']}: readiness {r.readiness}/100 (HTTP {r.http})."]
@@ -539,7 +568,10 @@ class Server:
         return ok("\n".join(text), json.loads(json.dumps(d, default=str)))
 
     def tool_pages(self, a):
+        self._check_target(self._guard_audit, a["target"])
         r = self.audit_fn(a["target"], a.get("limit", 10))
+        if not r["pages"] and any("BlockedTarget" in str(x.get("skipped")) for x in r["skipped"]):
+            raise ToolError("the site redirected to a private or local address, so it was not fetched")
         return ok(pages_mod.render_md(r), r)
 
     def tool_questions(self, a):
