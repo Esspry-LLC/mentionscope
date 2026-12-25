@@ -89,6 +89,6 @@ source = ["mentionscope"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 0
+fail_under = 89   # measured 89.03% (branch coverage, Python 3.12, Windows); raise it when coverage rises
 show_missing = true
 skip_covered = false
