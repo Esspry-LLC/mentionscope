@@ -73,7 +73,11 @@ runs:
         INPUT_FAIL_PAGES: ${{ inputs.fail-under-pages }}
       run: |
         set -u
-        number() { [[ "$2" =~ ^[0-9]+$ ]] && (( 10#$2 >= $3 && 10#$2 <= 100 )) || { echo "::error::$1 must be a whole number from $3 to 100 (got '$2')"; exit 2; }; }
+        number() {
+          if [[ "$2" =~ ^[0-9]+$ ]] && (( 10#$2 >= $3 && 10#$2 <= 100 )); then return 0; fi
+          echo "::error::$1 must be a whole number from $3 to 100 (got '$2')"
+          exit 2
+        }
         number fail-under-scan "$INPUT_FAIL_SCAN" 0
         number fail-under-pages "$INPUT_FAIL_PAGES" 0
         number pages-limit "$INPUT_PAGES_LIMIT" 1
