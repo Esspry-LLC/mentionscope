@@ -54,6 +54,8 @@ class Manifests(unittest.TestCase):
     def test_issue_chooser_points_questions_at_discussions(self):
         cfg = text(".github", "ISSUE_TEMPLATE", "config.yml")
         self.assertIn("https://github.com/Esspry-LLC/mentionscope/discussions", cfg)
+        self.assertIn("https://github.com/Esspry-LLC/mentionscope/security/advisories/new", cfg)
+        self.assertNotIn("mailto:", cfg)  # the chooser schema only accepts http(s) links
 
     def test_mcp_servers_start_the_same_command(self):
         claude = load(".claude-plugin", "plugin.json")["mcpServers"]["mentionscope"]

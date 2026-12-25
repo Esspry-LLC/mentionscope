@@ -6,7 +6,7 @@ This page describes what `mentionscope visibility` measures and how it turns ans
 
 A question goes to a model, the model answers, and mentionscope records whether the brand is named and at what rank. One recorded answer is one sample. A sample is identified by the model, the mode, the question and the repeat number, and that identity is what lets a run resume without paying twice.
 
-The brand is never part of the prompt. Answers therefore do not depend on the brand, so the same results file can be reported for your brand and for each competitor.
+The tool adds nothing about the brand to the prompt: the system prompt and the question are all that is sent. A question you wrote or generated is sent word for word, so a question that names the brand (for example the review and comparison questions that `questions --brand` writes) does carry the name to the provider. Apart from that, answers do not depend on the brand, so the same results file can be reported for your brand and for each competitor.
 
 ### List mode and live mode
 

@@ -559,8 +559,6 @@ class Server:
         """An absolute path for `p`, which must resolve to somewhere inside the server's folder."""
         if not isinstance(p, str) or not p.strip() or "\0" in p:
             raise ToolError(f"{what} must be a path")
-        if ".." in p.replace("\\", "/").split("/"):
-            raise ToolError(f"{what} must not contain '..'. Use a path inside {self.root}")
         full = os.path.realpath(p if os.path.isabs(p) else os.path.join(self.root, p))
         try:
             inside = os.path.commonpath([full, self.root]) == self.root
@@ -568,9 +566,11 @@ class Server:
             inside = False
         if not inside:
             raise ToolError(
-                f"{what} must be inside the server's working folder ({self.root}). "
+                f"{what} resolves to {full}, which is outside the server's working folder ({self.root}). "
                 "Use a relative path such as results/run1.jsonl."
             )
+        if ".." in p.replace("\\", "/").split("/"):
+            raise ToolError(f"{what} contains a '..' segment, which is not allowed. Write the path without it.")
         if must_exist and not os.path.exists(full):
             raise ToolError(f"{what}: file not found: {p}")
         return full
@@ -789,6 +789,8 @@ class Server:
         if not path:
             raise ToolError("give job_id or results (a results file)")
         path = self._path(path, "results", True)
+        if not path.lower().endswith(".jsonl"):
+            raise ToolError("results must end in .jsonl")
         brand = self._brand_for(a, job)
         s = V.summarize(V.load_results(path, True), brand)
         return ok(V.report_md(s, brand), json.loads(json.dumps(s, default=str)))

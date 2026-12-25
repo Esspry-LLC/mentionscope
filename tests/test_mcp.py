@@ -464,10 +464,26 @@ class PathsStayInsideTheFolder(unittest.TestCase):
             with self.subTest(bad):
                 r = call(self.srv, "fix", {"facts": self.facts, "out_dir": bad})
                 self.assertTrue(r["isError"])
-                self.assertIn("working folder" if ".." not in bad else "..", text(r))
+                self.assertIn("outside the server's working folder", text(r))
                 self.assertNotIn("Traceback", text(r))
         self.assertEqual(os.listdir(self.outside), [])
         self.assertEqual(os.listdir(self.dir), [])
+
+    def test_path_messages_say_what_failed(self):
+        absolute = call(self.srv, "fix", {"facts": self.facts, "out_dir": self.outside})
+        self.assertIn("outside the server's working folder", text(absolute))
+        self.assertNotIn("'..'", text(absolute))
+        inside_dots = call(self.srv, "fix", {"facts": self.facts, "out_dir": "a/../b"})
+        self.assertTrue(inside_dots["isError"])
+        self.assertIn("'..' segment", text(inside_dots))
+        self.assertNotIn("outside", text(inside_dots))
+
+    def test_visibility_report_requires_a_jsonl_file(self):
+        with open(os.path.join(self.dir, "notes.txt"), "w", encoding="utf-8") as f:
+            f.write("{}\n")
+        r = call(self.srv, "visibility_report", {"results": "notes.txt", "brand": "Acme"})
+        self.assertTrue(r["isError"])
+        self.assertIn("must end in .jsonl", text(r))
 
     def test_fix_inside_the_folder_works_relative_and_absolute(self):
         r = call(self.srv, "fix", {"facts": self.facts, "out_dir": "sub/fixes"})

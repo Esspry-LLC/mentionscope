@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Esspry-LLC/mentionscope/discussions
     about: Ask how to use mentionscope or share what you measured.
   - name: Security issue
-    url: mailto:info@esspryllc.com
+    url: https://github.com/Esspry-LLC/mentionscope/security/advisories/new
     about: Please report security problems privately.

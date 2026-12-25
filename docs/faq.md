@@ -6,7 +6,7 @@ The tool is free (MIT). `scan`, `pages`, `questions`, `fix`, `doctor` and `visib
 
 ## Does it send my brand name to the AI models?
 
-No. The prompt holds only the question. The brand is matched against the answers afterwards on your machine, which is also why one results file can be reported for any brand. See [Methodology](methodology.md).
+Only inside a question that contains it. mentionscope never adds the brand to the prompt, and the brand name, aliases and domain are matched against the answers afterwards on your machine. But a question is sent word for word, so a question that names your brand sends the name to the provider. `questions --brand` generates such questions on purpose (review and comparison questions such as "Acme reviews" or "Rival or Acme?"). Leave `--brand` out, or delete those lines, if you do not want the name sent. See [Methodology](methodology.md).
 
 ## What leaves my machine?
 

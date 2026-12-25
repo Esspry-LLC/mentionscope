@@ -78,7 +78,10 @@ The code comments cite two sources, and they disagree.
 
 - Aggarwal et al., "GEO: Generative Engine Optimization", KDD 2024, [arXiv:2311.09735](https://arxiv.org/abs/2311.09735). In a lab benchmark, adding quotations, statistics and cited sources raised a page's visibility in generative-engine answers by up to 40%.
 - Cognova, [a study of 440 AI answers](https://cognovaai.com/insights/what-makes-ai-cite-a-page-a-study-of-440-ai-answers) (2026), of real ChatGPT, AI Overviews and Gemini answers. Statistics had no effect and quotations a slightly negative one. Freshness and question-style headings helped.
+  The same study reports that formatting, tone, schema and llms.txt made little or no measurable difference, that question-style headings helped smaller sites only a little, and that the strongest signal it found was how many other sites linked to a page.
 
 The weights lean on what both support (a direct answer, a date, question-style headings) and keep the contested checks small: statistics 6 and quotations 4. RFC 9309 defines the robots.txt parsing the access checks use.
+
+The weights of `schema_present` (25) and `llms_txt` (20) are our judgment of what is in a site's control and what a crawler can read. They are not measured effects, and the field study above found no reliable effect for either. Keep that in mind when a score moves: a better score is not a forecast. Check with `visibility`.
 
 A high score means a page is easy to quote. It does not mean the page will be quoted.

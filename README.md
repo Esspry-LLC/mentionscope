@@ -135,7 +135,7 @@ The MCP server runs on your machine over stdio, reads API keys only from environ
 | Claude Desktop | n/a | add to `claude_desktop_config.json` (snippet below), restart |
 | Codex | `codex plugin marketplace add Esspry-LLC/mentionscope` | `codex mcp add mentionscope -- uvx --from git+https://github.com/Esspry-LLC/mentionscope mentionscope mcp`, then raise `tool_timeout_sec` (below) |
 | Gemini CLI | included in the extension | `gemini extensions install https://github.com/Esspry-LLC/mentionscope` (installs skill context and server) |
-| Cursor | `npx skills add Esspry-LLC/mentionscope` | paste the link below into your browser address bar or the JSON below into `~/.cursor/mcp.json` |
+| Cursor | `npx skills add Esspry-LLC/mentionscope` | the one-click link in [Connecting an agent](docs/agents.md), or the JSON below in `~/.cursor/mcp.json` |
 | VS Code Copilot | `npx skills add Esspry-LLC/mentionscope` | [Install in VS Code](https://vscode.dev/redirect?url=vscode%3Amcp%2Finstall%3F%257B%2522name%2522%253A%2522mentionscope%2522%252C%2522type%2522%253A%2522stdio%2522%252C%2522command%2522%253A%2522uvx%2522%252C%2522args%2522%253A%255B%2522--from%2522%252C%2522git%252Bhttps%253A%252F%252Fgithub.com%252FEsspry-LLC%252Fmentionscope%2522%252C%2522mentionscope%2522%252C%2522mcp%2522%255D%257D), or `code --add-mcp '{"name":"mentionscope","type":"stdio","command":"uvx","args":["--from","git+https://github.com/Esspry-LLC/mentionscope","mentionscope","mcp"]}'` |
 | Windsurf | `npx skills add Esspry-LLC/mentionscope` | add the JSON below to `~/.codeium/windsurf/mcp_config.json` and refresh |
 | Cline | `npx skills add Esspry-LLC/mentionscope` | add the JSON below under Cline's MCP servers settings |
@@ -165,9 +165,9 @@ There are good GEO tools already. Pick by what you need:
 | You want | Look at |
 |---|---|
 | A dashboard your team checks every day, many engines, sentiment | [elmo](https://github.com/elmohq/elmo) (web app, Docker and Postgres) |
-| A broad static audit with many content checks, an MCP server and a GitHub Action | [geo-optimizer-skill](https://github.com/Auriti-Labs/geo-optimizer-skill) |
+| A large audit (many content and structured-data checks, 20 commands) plus `geo citations`, which samples AI answers with your own provider key, with an MCP server and a GitHub Action | [geo-optimizer-skill](https://github.com/Auriti-Labs/geo-optimizer-skill) |
 | A full SEO suite for Claude Code with a GEO sub-skill | [claude-seo](https://github.com/AgriciDaniel/claude-seo) |
-| Measured AI visibility from one command, with honest statistics and a spending cap | mentionscope |
+| Measured AI visibility from one command, with Wilson intervals, a significance test for before/after and a spending cap | mentionscope |
 
 What mentionscope is built around:
 
