@@ -19,20 +19,67 @@ classifiers = [
   "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Internet :: WWW/HTTP :: Indexing/Search",
+  "Topic :: Internet :: WWW/HTTP :: Site Management",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Text Processing :: Markup :: HTML",
+  "Typing :: Typed",
 ]
 
 [project.urls]
 Homepage = "https://github.com/Esspry-LLC/mentionscope"
 Issues = "https://github.com/Esspry-LLC/mentionscope/issues"
+Documentation = "https://github.com/Esspry-LLC/mentionscope/tree/main/docs"
 Changelog = "https://github.com/Esspry-LLC/mentionscope/blob/main/CHANGELOG.md"
 
 [project.scripts]
 mentionscope = "mentionscope.cli:main"
 
+[dependency-groups]
+dev = [
+  "ruff>=0.8",
+  "mypy>=1.13",
+  "coverage>=7.6",
+  "pre-commit>=4.0",
+  "build>=1.2",
+]
+
 [tool.hatch.build.targets.wheel]
-packages = ["mentionscope"]   # includes mentionscope/data/facts.example.json
+packages = ["mentionscope"]   # includes mentionscope/py.typed and mentionscope/data/facts.example.json
 
 [tool.hatch.build.targets.sdist]
 include = ["/mentionscope", "/tests", "/skills", "/examples", "/README.md", "/LICENSE", "/CHANGELOG.md",
-           "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/pyproject.toml"]
+           "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/PRIVACY.md", "/pyproject.toml",
+           "/docs", "/schemas", "/scripts"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 120
+extend-exclude = ["build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+# E501: the formatter wraps what it can; long help strings and URLs stay as they are.
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+# tests: lambdas as stubs, handlers defined inside loops and called at once
+"tests/*" = ["E731", "B008", "B023"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.10"
+files = ["mentionscope"]
+check_untyped_defs = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+no_implicit_optional = true
+

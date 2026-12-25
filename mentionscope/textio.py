@@ -23,7 +23,7 @@ def utf8_stdio():
     """Print UTF-8 so Arabic, Chinese or emoji in results never crash a Windows console or redirect."""
     for s in (sys.stdout, sys.stderr):
         try:
-            s.reconfigure(encoding="utf-8", errors="replace")
+            s.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]  # TextIO has no reconfigure; real console streams do
         except (AttributeError, ValueError):
             pass
 

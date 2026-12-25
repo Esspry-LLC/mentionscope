@@ -9,7 +9,8 @@ import time
 import unittest
 from unittest import mock
 
-from mentionscope import mcp, scanner, visibility as v
+from mentionscope import mcp, scanner
+from mentionscope import visibility as v
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 META = {"io.modelcontextprotocol/protocolVersion": "2026-07-28", "io.modelcontextprotocol/clientCapabilities": {}}
@@ -22,7 +23,6 @@ def fake_scan(target):
 
 
 def fake_audit(target, limit=10):
-    page = {"url": "https://x.test/a", "score": 60, "words": 300, "thin": False, "checks": {}}
     return {"site": "x.test", "homepage": "https://x.test/", "discovery": "sitemap", "limit": limit,
             "summary": {"pages": 0}, "pages": [], "skipped": [], "fixes": []}
 
@@ -465,8 +465,6 @@ class Loop(unittest.TestCase):
 
     def test_cancelled_call_gets_no_answer(self):
         out = io.StringIO()
-        gate = []
-
         def slow(t):
             time.sleep(0.3)
             return fake_scan(t)

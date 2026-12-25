@@ -4,7 +4,8 @@ import re
 import tempfile
 import unittest
 
-from mentionscope import fixgen, questions, visibility as v
+from mentionscope import fixgen, questions
+from mentionscope import visibility as v
 from mentionscope.scanner import analyze
 
 HERE = os.path.dirname(os.path.abspath(__file__))

@@ -17,8 +17,9 @@ import threading
 import time
 import uuid
 
-from . import __version__
-from . import fixgen, pages as pages_mod, questions as questions_mod, scanner
+from . import __version__, fixgen, scanner
+from . import pages as pages_mod
+from . import questions as questions_mod
 from . import visibility as V
 
 MODERN = "2026-07-28"
@@ -275,7 +276,8 @@ class Server:
             params = {}
         if not isinstance(params, dict):
             return self._err(mid, INVALID_PARAMS, "params must be an object")
-        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
+        raw_meta = params.get("_meta")
+        meta = raw_meta if isinstance(raw_meta, dict) else {}
         modern = META_VERSION in meta or META_CAPS in meta
         if modern:
             bad = self._check_meta(meta)
@@ -563,7 +565,8 @@ def serve(stdin, stdout, server=None, grace=5.0):
     Tool calls run on their own threads so ping and cancellation are answered while a scan is busy."""
     server = server or Server()
     wlock = threading.Lock()
-    cancelled, threads = set(), []
+    cancelled: set = set()
+    threads: list[threading.Thread] = []
 
     def send(obj):
         line = json.dumps(obj, ensure_ascii=True, separators=(",", ":"))

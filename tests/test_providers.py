@@ -8,7 +8,9 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from mentionscope import cli, providers as P, visibility as v
+from mentionscope import cli
+from mentionscope import providers as P
+from mentionscope import visibility as v
 
 BRAND = v.Brand("Acme", domain="acme.com")
 SECRET = "sk-test-SECRET-123"
@@ -176,7 +178,7 @@ class Adapters(unittest.TestCase):
         net = FakeNet(lambda u, h, b: reply)
         with mock.patch.object(P.urllib.request, "urlopen", net):
             out = P.chat(P.Ctx({"openrouter": SECRET}), "openai/gpt-x", MSGS, web=True)
-            legacy = P.chat(SECRET, "openai/gpt-x", MSGS)  # a plain string is an OpenRouter key
+            P.chat(SECRET, "openai/gpt-x", MSGS)  # a plain string is an OpenRouter key
         self.assertEqual(out, ("hi", ["https://a.com"], 0.003))
         self.assertEqual(net.calls[0][0], "https://openrouter.ai/api/v1/chat/completions")
         self.assertEqual(net.calls[0][2]["plugins"], [{"id": "web"}])

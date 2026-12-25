@@ -8,3 +8,11 @@ build/
 geo-fixes/
 .env
 fixes-check/
+
+.venv/
+venv*/
+.coverage
+coverage.xml
+htmlcov/
+.mypy_cache/
+.ruff_cache/

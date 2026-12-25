@@ -76,7 +76,7 @@ class Manifests(unittest.TestCase):
             if val and val[0] not in "\"'":
                 self.assertNotIn(": ", val, f"unquoted ': ' breaks the YAML in {key}")
                 self.assertNotIn(" #", val)
-        desc = next(l for l in fm if l.startswith("description: "))[len("description: "):]
+        desc = next(ln for ln in fm if ln.startswith("description: "))[len("description: "):]
         self.assertLess(len(desc), 1024)
 
     def test_python_floor_is_consistent(self):

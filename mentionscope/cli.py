@@ -106,7 +106,7 @@ def _dispatch(argv):
     elif cmd == "questions":
         from .questions import main as run_cmd
     elif cmd == "scan":
-        run_cmd = scan_main
+        return scan_main(argv[1:])
     elif "." in cmd or "://" in cmd or cmd.startswith("-"):
         return scan_main(argv)  # 'mentionscope example.com' still works
     else:

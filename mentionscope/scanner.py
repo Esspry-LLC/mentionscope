@@ -10,8 +10,8 @@ import re
 import ssl
 import urllib.error
 import urllib.request
+from dataclasses import asdict, dataclass, field
 from urllib.parse import quote, urlsplit
-from dataclasses import dataclass, field, asdict
 
 from . import __version__
 
@@ -209,7 +209,7 @@ def fetch(url: str):
         return f"ERR:{type(e).__name__}", None, ""
 
 
-def fetch_raw(url: str, max_bytes: int = None):
+def fetch_raw(url: str, max_bytes: int | None = None):
     """(status, final_url, body_bytes, content_type): like fetch() but undecoded, for sitemaps and pages.
 
     Reads at most max_bytes (default MAX_BYTES); a body of exactly that length was cut off.
@@ -270,7 +270,9 @@ def looks_like_html(text: str) -> bool:
 
 def parse_robots(text: str):
     """Groups per RFC 9309: consecutive User-agent lines share the rules that follow."""
-    groups, cur, in_agents = [], None, False
+    groups: list[dict] = []
+    cur: dict | None = None
+    in_agents = False
     for raw in (text or "").splitlines():
         line = raw.split("#", 1)[0].strip()
         if ":" not in line:
@@ -278,7 +280,7 @@ def parse_robots(text: str):
         key, val = (x.strip() for x in line.split(":", 1))
         key = key.lower()
         if key == "user-agent":
-            if not in_agents:
+            if cur is None or not in_agents:
                 cur = {"agents": [], "rules": []}
                 groups.append(cur)
             cur["agents"].append(val.lower())
@@ -303,7 +305,7 @@ def path_allowed(groups, bot: str, path: str = "/"):
     """(allowed, via) for one crawler. via is the user-agent the rules came from, or None."""
     b = bot.lower()
     mine = [g for g in groups if any(a.split("/")[0] == b for a in g["agents"])]
-    via = bot
+    via: str | None = bot
     if not mine:
         mine = [g for g in groups if "*" in g["agents"]]
         via = "*" if mine else None

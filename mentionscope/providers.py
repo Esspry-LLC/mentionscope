@@ -13,6 +13,7 @@ import os
 import re
 import urllib.error
 import urllib.request
+from email.message import Message
 from typing import NamedTuple
 
 from . import __version__
@@ -246,10 +247,11 @@ def _post(url, body, key=None, headers=None, timeout=120):
                 text = e.read(4096).decode("utf-8", "replace")
             except Exception:  # noqa: BLE001
                 text = ""
-            e.mentionscope_text = text   # lets an adapter see why a 400 happened; never printed
+            # lets an adapter see why a 400 happened; never printed
+            e.mentionscope_text = text  # type: ignore[attr-defined]  # HTTPError has no such field; set on purpose
             if _CREDIT.search(text):
                 e.close()
-                raise urllib.error.HTTPError(url, 402, "insufficient credit", {}, io.BytesIO(b"")) from None
+                raise urllib.error.HTTPError(url, 402, "insufficient credit", Message(), io.BytesIO(b"")) from None
         raise
 
 
@@ -277,7 +279,7 @@ def _openai_compat(spec, url, key, mid, messages, web, max_tokens):
     body = {"model": mid, "messages": messages, spec.token_param: max_tokens}
     if not web:
         body["temperature"] = 0.7
-    headers = {}
+    headers: dict[str, str] = {}
     try:
         j = _post(url, body, key, headers)
     except urllib.error.HTTPError as e:

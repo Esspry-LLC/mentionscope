@@ -11,7 +11,9 @@ import time
 import unittest
 from unittest import mock
 
-from mentionscope import cli, fixgen, pages as P, scanner, visibility as v
+from mentionscope import cli, fixgen, scanner
+from mentionscope import pages as P
+from mentionscope import visibility as v
 from mentionscope.scanner import Report, ascii_url, normalize
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

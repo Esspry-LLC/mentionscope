@@ -1,7 +1,8 @@
 """Search bots, freshness, the extra question types and the branded/unbranded split."""
 import unittest
 
-from mentionscope import questions, visibility as v
+from mentionscope import questions
+from mentionscope import visibility as v
 from mentionscope.scanner import analyze, parse_robots, path_allowed
 
 PAGE = '<html lang="en"><head><title>Acme Plumbing</title></head><body><h1>Acme</h1></body></html>'

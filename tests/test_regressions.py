@@ -7,7 +7,8 @@ import tempfile
 import unittest
 import urllib.error
 
-from mentionscope import fixgen, questions, visibility as v
+from mentionscope import fixgen, questions
+from mentionscope import visibility as v
 from mentionscope.scanner import analyze, blocked_bots, normalize
 from mentionscope.textio import read_text
 

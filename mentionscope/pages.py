@@ -282,7 +282,7 @@ def analyze_page(url: str, html: str, truncated: bool = False) -> dict:
 
     site = _host(url)
     out, seen = [], set()
-    for href, boiler, rel in d.links:
+    for href, boiler, _rel in d.links:
         if boiler or href.startswith(("#", "mailto:", "tel:", "javascript:")):
             continue
         full = urljoin(url, href).split("#")[0]
@@ -380,7 +380,7 @@ def _sitemap_text(fetcher, url):
     return _decode(body, ctype)
 
 
-def sitemap_urls(origin: str, fetcher, robots_text: str = None):
+def sitemap_urls(origin: str, fetcher, robots_text: str | None = None):
     """URLs listed in the site's sitemap(s): robots.txt 'Sitemap:' lines, else /sitemap.xml.
     A sitemap index is followed one level deep (at most MAX_CHILD_SITEMAPS children)."""
     if robots_text is None:
@@ -409,7 +409,7 @@ def _section(url: str) -> str:
     return segs[0].lower() if len(segs) > 1 else ("" if not segs else "~" + segs[0].lower())
 
 
-def pick_urls(candidates, homepage: str, limit: int, first: str = None):
+def pick_urls(candidates, homepage: str, limit: int, first: str | None = None):
     """First `limit` same-host URLs, spread across site sections
     (round-robin over the first path segment) so ten /blog/ posts don't crowd out /services.
     The homepage comes first, except that a page URL the user gave (`first`) always comes before it."""
@@ -418,7 +418,7 @@ def pick_urls(candidates, homepage: str, limit: int, first: str = None):
         p = urlsplit(u)
         return (_host(u), p.path.rstrip("/") or "/", p.query)  # http/https and www/non-www are the same page
     seen = {key(homepage)}
-    groups = collections.OrderedDict()
+    groups: collections.OrderedDict[str, list[str]] = collections.OrderedDict()
     for u in candidates:
         c = _canon(u)
         if not c or key(c) in seen or _host(c) != host:
@@ -516,7 +516,7 @@ def summarize_pages(pages):
 
 def fix_list(pages):
     """Plain-language fixes, biggest payoff first: weight x number of pages failing the check."""
-    out = []
+    out: list[dict] = []
     for check, w in WEIGHTS.items():
         bad = [p for p in pages if not p["checks"][check]]
         if bad:
@@ -632,6 +632,7 @@ def render_md(r):
 
 def main(argv=None):
     import argparse
+
     from .textio import positive_int
 
     def limit_type(v):

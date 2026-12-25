@@ -31,7 +31,6 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import __version__
 from . import providers as P
 from .providers import Ctx, chat, http_json, provider_of  # noqa: F401 - chat and http_json stay importable from here
 
@@ -281,7 +280,8 @@ def ask(key, model, question, brand: Brand, mode="list", chat_fn=chat, run=0):
                     add(ecost)
                     names = parse_names(etext)
                 except Exception as e:  # noqa: BLE001 - keep the paid answer
-                    r["extract_error"] = getattr(e, "code", None) and f"HTTP {e.code}" or type(e).__name__
+                    code = getattr(e, "code", None)
+                    r["extract_error"] = f"HTTP {code}" if code else type(e).__name__
                     getattr(e, "close", lambda: None)()
     except urllib.error.HTTPError as e:
         r["error"] = f"HTTP {e.code}"
@@ -322,7 +322,7 @@ def load_results(path, must_exist=False):
 
 def interleave(jobs):
     """Round-robin by model so a run stopped early still has data for every model."""
-    by = collections.OrderedDict()
+    by: collections.OrderedDict[str, list] = collections.OrderedDict()
     for m, q in jobs:
         by.setdefault(m, []).append(q)
     out = []
@@ -409,7 +409,8 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
         if "error" not in r and not r.get("cost_unknown") and r["model"] in {j[0] for j in jobs}:
             ceilings[r["model"]] = max(ceilings.get(r["model"], 0.0), r.get("cost", 0))
             priced.add(r["model"])
-    fails, disabled = collections.Counter(), set()
+    fails: collections.Counter[str] = collections.Counter()
+    disabled: set[str] = set()
     ok = unknown = 0
     assumed = 0.0   # what calls without a reported cost are assumed to have cost
     fatal = None
@@ -419,7 +420,7 @@ def run(questions, models, brand: Brand, out_path, mode="list", budget=5.0, work
     budget_stop = False
     pending = list(jobs)
     with open(out_path, "a", encoding="utf-8", newline="\n") as f, ThreadPoolExecutor(max(1, workers)) as ex:
-        running = {}   # future -> model
+        running: dict = {}   # future -> model
 
         def live_jobs():
             pending[:] = [j for j in pending if j[0] not in disabled and provider_of(j[0]) not in refused
@@ -618,12 +619,12 @@ def summarize(results, brand: Brand):
     samples whose question does not name the brand; "branded" questions are kept apart.
     """
     rows = _usable(results)
-    by_model = collections.defaultdict(collections.Counter)
-    best = {}
+    by_model: collections.defaultdict[str, collections.Counter[str]] = collections.defaultdict(collections.Counter)
+    best: dict[str, str] = {}
     branded_q = set()
     order = {"absent": 0, "mentioned": 1, "top3": 2}
-    comp = collections.Counter()
-    src = collections.Counter()
+    comp: collections.Counter[str] = collections.Counter()
+    src: collections.Counter[str] = collections.Counter()
     ranks = []
     for r in rows:
         k = rank_of(r, brand)
@@ -648,19 +649,21 @@ def summarize(results, brand: Brand):
             if h:
                 src[h] += 1
     # merge competitor spellings that fold to the same key
-    merged = collections.Counter()
-    label = {}
+    merged: collections.Counter[str] = collections.Counter()
+    label: dict[str, str] = {}
     for n, c in comp.items():
         f = fold(n)
         label.setdefault(f, n)
         merged[f] += c
 
     # rigor: rates with intervals, share of voice, competitor positions, run-to-run stability
-    pairs = [(r, k) for r, k in zip(rows, ranks)]
+    pairs = list(zip(rows, ranks, strict=True))
     unb = [(r, k) for r, k in pairs if not brand.matches(r["question"])]
     brd = [(r, k) for r, k in pairs if brand.matches(r["question"])]
     models = sorted({r["model"] for r in rows})
-    cn, cpos, clabel = collections.Counter(), collections.defaultdict(list), {}
+    cn: collections.Counter[str] = collections.Counter()
+    cpos: collections.defaultdict[str, list[int]] = collections.defaultdict(list)
+    clabel: dict[str, str] = {}
     total_names = in_names = 0
     for r, _ in unb:
         names = r.get("names") or []
@@ -691,7 +694,7 @@ def summarize(results, brand: Brand):
     if brand.domain and live:
         citation = rate_stats([1 if any(brand.owns_url(u) for u in r.get("sources") or []) else None
                                for r in live])
-    by_provider = {}
+    by_provider: dict[str, dict] = {}
     for r in results:
         d = by_provider.setdefault(record_provider(r), {"answers": 0, "cost": 0.0})
         d["answers"] += 0 if "error" in r or r.get("unparsed") else 1
@@ -825,7 +828,8 @@ def compare_data(before, after, brand: Brand):
     out = {"brand": brand.name, "pairs": len(common), "unbranded_pairs": len(unb)}
     if not common:
         return out
-    tb, ta = collections.Counter(), collections.Counter()
+    tb: collections.Counter[str] = collections.Counter()
+    ta: collections.Counter[str] = collections.Counter()
     for c, idx in ((tb, b), (ta, a)):
         for k in unb:
             rk = _best_rank(idx[k], brand)
@@ -977,6 +981,7 @@ def prepare(spec, mode, price_args=(), estimate_only=False, catalog_fn=None, ext
 
 def main(argv=None):
     import argparse
+
     from .textio import positive_int
     ap = argparse.ArgumentParser(prog="mentionscope visibility",
         description="Measure whether AI models recommend a brand for the questions its buyers ask.")

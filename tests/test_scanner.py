@@ -1,4 +1,5 @@
 import unittest
+
 from mentionscope.scanner import analyze, blocked_bots
 
 GOOD = """<html lang="en"><head><title>Acme Plumbing - Boston</title>
