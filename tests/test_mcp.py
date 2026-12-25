@@ -569,6 +569,30 @@ class PathsStayInsideTheFolder(unittest.TestCase):
         self.assertTrue(r["isError"])
         self.assertEqual(os.listdir(self.outside), [])
 
+    def test_a_symlinked_output_file_is_refused_even_with_overwrite(self):
+        target = os.path.join(self.outside, "victim.txt")
+        with open(target, "w", encoding="utf-8") as f:
+            f.write("keep me")
+        out = os.path.join(self.dir, "out")
+        os.makedirs(out)
+        try:
+            os.symlink(target, os.path.join(out, "llms.txt"))
+        except (OSError, NotImplementedError):
+            self.skipTest("symlinks are not available here")
+        for overwrite in (False, True):
+            r = call(self.srv, "fix", {"facts": self.facts, "out_dir": "out", "overwrite": overwrite})
+            self.assertTrue(r["isError"], overwrite)
+        with open(target, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "keep me")
+
+    def test_a_link_in_the_output_folder_is_refused_without_needing_real_symlinks(self):
+        # Creating a symlink needs a privilege on Windows, so this also checks the logic with islink faked.
+        with mock.patch("mentionscope.fixgen.os.path.islink", lambda p: p.endswith("llms.txt")):
+            r = call(self.srv, "fix", {"facts": self.facts, "out_dir": "linked", "overwrite": True})
+        self.assertTrue(r["isError"])
+        self.assertIn("symbolic link", text(r))
+        self.assertFalse(os.path.exists(os.path.join(self.dir, "linked", "llms.txt")))
+
     def test_missing_file_message_is_plain(self):
         r = call(self.srv, "compare", {"before": "nope1.jsonl", "after": "nope2.jsonl", "brand": "A"})
         self.assertTrue(r["isError"])

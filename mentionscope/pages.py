@@ -22,7 +22,7 @@ from html.parser import HTMLParser
 from urllib.parse import urljoin, urlsplit
 
 from . import scanner
-from .safety import clean, clean_tree
+from .safety import clean, clean_tree, strip_lines
 from .scanner import display_host, fetch_raw, jsonld, looks_like_html, meta, normalize, readable_url
 
 # Points per check, summing to 100. These are heuristics, not measured ranking factors, and the
@@ -717,7 +717,7 @@ def render_table(r):
         for i, f in enumerate(r["fixes"], 1):
             L.append(f"  {i}. {f['advice']}")
             L.append(f"     Pages: {_names(f['pages'])}")
-    return "\n".join(L)
+    return strip_lines("\n".join(L))
 
 
 def render_md(r):
@@ -739,7 +739,7 @@ def render_md(r):
             ]
         if any(x.get("truncated") for x in r["skipped"]):
             L += ["", "Pages marked truncated were cut off at the read limit, so they have no score."]
-        return "\n".join(L)
+        return strip_lines("\n".join(L))
     L += ["## Summary", ""] + [f"- {x}" for x in _summary_lines(s)]
     if s["thin_pages"]:
         L.append(f"- Thin pages (under {THIN_WORDS} words): {s['thin_pages']}")
@@ -772,7 +772,7 @@ def render_md(r):
         "Measure the effect of any change with the visibility command, before and after. "
         "Measured from the raw HTML only, so content added by JavaScript is not counted.",
     ]
-    return "\n".join(L)
+    return strip_lines("\n".join(L))
 
 
 def _limit_type(v):

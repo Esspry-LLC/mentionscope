@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import providers as P
 from .providers import Ctx, chat, http_json, provider_of  # noqa: F401 - chat and http_json stay importable from here
-from .safety import clean, clean_tree, redact, redact_tree
+from .safety import clean, clean_tree, redact, redact_record, redact_tree, remember_key
 
 API = P.OPENROUTER
 UA = P.UA
@@ -207,7 +207,9 @@ def host(url: str) -> str:
 
 def api_key():
     """The OpenRouter key (environment, or the Windows user environment)."""
-    return P.env_value(KEY_ENV)
+    k = P.env_value(KEY_ENV)
+    remember_key(k)
+    return k
 
 
 def models_catalog():
@@ -556,7 +558,7 @@ def run(
                 running.pop(fut, None)
                 r = fut.result()
                 m = r["model"]
-                r = redact_tree(r)
+                r = redact_record(r)
                 f.write(json.dumps(r, ensure_ascii=False) + "\n")
                 f.flush()
                 n += 1

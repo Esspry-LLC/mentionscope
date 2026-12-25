@@ -23,7 +23,7 @@ from . import __version__, fixgen, netguard, scanner
 from . import pages as pages_mod
 from . import questions as questions_mod
 from . import visibility as V
-from .safety import NOTICE, clean, clean_tree, redact, redact_tree
+from .safety import NOTICE, clean, clean_tree, redact, redact_known, redact_tree, strip_lines
 
 MODERN = "2026-07-28"
 LEGACY = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
@@ -175,7 +175,7 @@ TOOLS = [
         "robots.txt rules, bot walls, JavaScript-only pages, llms.txt, JSON-LD. Sends three GET requests to the "
         "site you name (homepage, /llms.txt, /robots.txt). Refuses private, local and cloud-metadata addresses. Free; needs no key. Returns readiness 0-100 (higher is "
         "better), the HTTP status and every check with its pass or fail and a detail. "
-        "The details quote text from the site; " + NOTICE,
+        "The details quote text from the site. " + NOTICE,
         "inputSchema": _obj({"target": {**STR, "description": "Domain or URL, e.g. acme.com"}}, ["target"]),
         "annotations": _ann("Scan a site for AI-crawler readiness", True, True),
     },
@@ -186,7 +186,7 @@ TOOLS = [
         "for an AI answer to quote: direct opening answer, question headings, sources, dates, authorship, schema. "
         "Sends GET requests to the site you name (refuses private, local and cloud-metadata addresses) and can take 30 seconds or more on big sites. Free; needs no key. "
         "Returns a markdown audit and JSON with per-page scores, a site summary and a fix list. "
-        "It quotes text from the site's pages; " + NOTICE,
+        "It quotes text from the site's pages. " + NOTICE,
         "inputSchema": _obj(
             {
                 "target": {**STR, "description": "Domain or page URL, e.g. acme.com"},
@@ -269,7 +269,7 @@ TOOLS = [
         "description": "Price a visibility run before spending anything: questions x models x runs from OpenRouter's public price "
         "list (downloaded from openrouter.ai, no key) and any price overrides. Spends nothing. ALWAYS call this and "
         "show the user the cost before visibility_start. Returns the total in USD, the cost per model and the "
-        "models with no known price.",
+        "models with no known price. With models='free' the model ids come from OpenRouter's public list. " + NOTICE,
         "inputSchema": _obj(
             {
                 "questions": QUESTIONS,
@@ -359,7 +359,7 @@ TOOLS = [
         "description": "Markdown report plus the JSON summary (mention rate with a 95% Wilson interval, per model, share of "
         "voice, competitors named instead, cited sites) from a job or a results file. Give job_id or results; brand "
         "is needed with results. Questions that name the brand are kept out of the headline. Reads only; spends "
-        "nothing. The competitor names come from AI answers; " + NOTICE,
+        "nothing. The competitor names come from AI answers. " + NOTICE,
         "inputSchema": _obj(
             {
                 "job_id": {"type": "string", "description": "A job from visibility_start. Give this or results."},
@@ -378,7 +378,7 @@ TOOLS = [
         "title": "Compare two visibility runs",
         "description": "Before/after on the model+mode+question pairs both results files share, with the change in points and a "
         "two-proportion significance test per line ('real change (p<0.05)' or 'within noise'). Reads two files "
-        "inside the working folder; writes nothing, spends nothing. Questions and names come from results files; "
+        "inside the working folder; writes nothing, spends nothing. Questions and names come from results files. "
         + NOTICE,
         "inputSchema": _obj(
             {
@@ -397,7 +397,7 @@ TOOL_BY_NAME = {t["name"]: t for t in TOOLS}
 def ok(text, structured=None, untrusted=False):
     """A tool result. `untrusted` marks results that quote web pages or AI answers: they carry the fixed notice."""
     if untrusted:
-        text = text + "\n\n" + NOTICE
+        text = strip_lines(text) + "\n\n" + NOTICE
         if isinstance(structured, dict):
             structured = {**structured, "notice": NOTICE}
     r = {"content": [{"type": "text", "text": text}], "isError": False}
@@ -542,9 +542,10 @@ class Server:
     def call_tool(self, name, args):
         """Run a tool. Whatever it returns, no key value or key-shaped token leaves in the text or the data."""
         res = self._call_tool(name, args)
-        res["content"] = [{**c, "text": redact(c["text"])} for c in res["content"]]
+        full = bool(res.get("isError"))  # error text also gets the key-shape rules; content only exact values
+        res["content"] = [{**c, "text": redact(c["text"]) if full else redact_known(c["text"])} for c in res["content"]]
         if "structuredContent" in res:
-            res["structuredContent"] = redact_tree(res["structuredContent"])
+            res["structuredContent"] = redact_tree(res["structuredContent"], full)
         return res
 
     def _call_tool(self, name, args):
@@ -678,6 +679,9 @@ class Server:
             a.get("models", "default"), mode, a.get("price") or [], True, self.catalog_fn
         )
         rows, missing = V.estimate(qs, models, mode, catalog or {}, runs, prices)
+        # with models='free' the ids come from OpenRouter's list, which is not ours: clean them like any quoted text
+        rows = [(clean(m), c) for m, c in rows]
+        missing = [clean(m) for m in missing]
         total = sum(c for _, c in rows)
         lines = [f"{c:.4f} USD  {m}" for m, c in sorted(rows, key=lambda x: -x[1])]
         lines.append(
@@ -695,6 +699,7 @@ class Server:
                 "models": [{"model": m, "usd": round(c, 6)} for m, c in rows],
                 "no_price": missing,
             },
+            untrusted=a.get("models") == "free",
         )
 
     def tool_visibility_start(self, a):

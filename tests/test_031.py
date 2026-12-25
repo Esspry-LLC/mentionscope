@@ -40,7 +40,8 @@ def counting_chat(costs, delay=0.01, wait_for=0):
             st["max_active"] = max(st["max_active"], st["active"])
             if st["done"] == 0:
                 st["started_before_first_done"] += 1
-        time.sleep(delay)
+        if delay:
+            time.sleep(delay)
         end = time.time() + 5
         while st["n"] < wait_for and time.time() < end:  # hold the first call until others have started
             time.sleep(0.001)
@@ -143,7 +144,9 @@ class BudgetIsACap(unittest.TestCase):
 
     def test_resume_knows_the_ceiling_from_the_file(self):
         self.go(counting_chat(1.0), 2.0)
-        chat = counting_chat(1.0)
+        # delay=0 and wait_for=2: the first call is held until a second one has started, so the check does not
+        # depend on timing. A lone first call would time out waiting and leave started_before_first_done at 1.
+        chat = counting_chat(1.0, delay=0, wait_for=2)
         self.go(chat, 6.0)
         self.assertGreater(chat.st["started_before_first_done"], 1)  # prices known from the file: no lone first call
         self.assertLessEqual(sum(r["cost"] for r in v.load_results(self.out)), 6.0 + 1e-9)
@@ -491,6 +494,13 @@ class NoClientNames(unittest.TestCase):
             "PRIVACY.md",
             "CITATION.cff",
             "action.yml",
+            "GEMINI.md",
+            "CODE_OF_CONDUCT.md",
+            "plugin.json",
+            "gemini-extension.json",
+            "server.json",
+            "requirements-dev.txt",
+            "requirements-release.txt",
         ):
             with open(os.path.join(ROOT, fn), encoding="utf-8") as f:
                 low = f.read().lower()

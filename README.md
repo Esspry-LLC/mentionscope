@@ -141,6 +141,8 @@ The MCP server runs on your machine over stdio, reads API keys only from environ
 | Cline | `npx skills add Esspry-LLC/mentionscope` | add the JSON below under Cline's MCP servers settings |
 | Any other agent that reads Agent Skills | `npx skills add Esspry-LLC/mentionscope`, or copy `skills/mentionscope/` into its skills folder | any client that can start a stdio MCP server |
 
+The `uvx` and `pip` commands above name the release tag. The plugin, extension and skills commands in the table install from the default branch; see [what is pinned](docs/agents.md#what-is-pinned-and-what-is-not).
+
 The server entry for every JSON-configured client (Claude Desktop, Cursor, Windsurf, Cline) is the same:
 
 ```json

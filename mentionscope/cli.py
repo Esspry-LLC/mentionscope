@@ -1,7 +1,9 @@
 import argparse
 import csv
 import json
+import os
 import sys
+import traceback
 from concurrent.futures import ThreadPoolExecutor
 
 from .safety import clean, clean_tree, redact
@@ -189,6 +191,15 @@ def main(argv=None):
     except KeyboardInterrupt:
         print("\nmentionscope: stopped. Results written so far are kept.", file=sys.stderr)
         return 130
+    except Exception as e:  # noqa: BLE001 - one redacted line instead of a traceback, which could show a key
+        if os.environ.get("MENTIONSCOPE_DEBUG") == "1":
+            print(redact(traceback.format_exc()), file=sys.stderr)
+            return 1
+        print(
+            redact(f"mentionscope: unexpected {type(e).__name__}: {e}. Set MENTIONSCOPE_DEBUG=1 for a traceback."),
+            file=sys.stderr,
+        )
+        return 1
     return 2
 
 

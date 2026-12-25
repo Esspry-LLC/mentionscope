@@ -15,6 +15,7 @@ from dataclasses import asdict, dataclass, field
 from urllib.parse import quote, urlsplit
 
 from . import __version__, netguard
+from .safety import strip_controls
 
 UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
 TIMEOUT = 15
@@ -144,9 +145,10 @@ def display_host(host: str) -> str:
     if "xn--" not in host.lower():
         return host
     try:
-        return host.encode("ascii").decode("idna")
+        shown = host.encode("ascii").decode("idna")
     except (UnicodeError, ValueError):
         return host
+    return shown if strip_controls(shown) == shown else host  # a name with hidden characters stays in punycode
 
 
 def ascii_url(url: str) -> str:
@@ -177,7 +179,8 @@ _PCT_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
 
 def readable_url(url: str) -> str:
     """The URL for people: readable host and non-ASCII letters instead of punycode and %XX.
-    Requests and JSON keep the encoded form; this is only for text a person reads."""
+    Requests and JSON keep the encoded form; this is only for text a person reads. Hidden characters, spaces and
+    ASCII signs such as | or < stay encoded, so decoding cannot bring back what clean() would have removed."""
     try:
         p = urlsplit(url)
         host = display_host(p.hostname or "")
@@ -191,7 +194,13 @@ def readable_url(url: str) -> str:
             t = bytes.fromhex(m.group(0).replace("%", "")).decode("utf-8")
         except ValueError:
             return m.group(0)
-        return t if not t.isascii() else m.group(0)
+        if t.isascii():
+            return m.group(0)
+        whole = strip_controls(t) == t  # judged as a whole first: a Persian joiner is fine between its letters
+        return "".join(
+            c if not c.isascii() and not c.isspace() and (whole or strip_controls(c) == c) else quote(c, safe="")
+            for c in t
+        )
 
     port = f":{p.port}" if p.port else ""
     return (

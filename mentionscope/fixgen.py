@@ -236,6 +236,9 @@ def write_files(f, out_dir, overwrite=True):
                 f"{', '.join(clash)} already exist in {out_dir}. Pass overwrite=true to replace them, "
                 "or choose another folder."
             )
+    linked = [n for n in FIX_FILES if os.path.islink(os.path.join(out_dir, n))]
+    if linked:  # writing through a link could change a file somewhere else
+        raise ValueError(f"{', '.join(linked)} in {out_dir} is a symbolic link. Remove it, or choose another folder.")
     os.makedirs(out_dir, exist_ok=True)  # only after everything generated without error
     paths = []
     for name, text in files.items():

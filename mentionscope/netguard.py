@@ -21,9 +21,29 @@ class BlockedTarget(ValueError):
     """The address is on a private, loopback, link-local or otherwise non-public network."""
 
 
+_NAT64 = ipaddress.ip_network("64:ff9b::/96")
+_IPV4_COMPATIBLE = ipaddress.ip_network("::/96")  # deprecated ::a.b.c.d form; also holds :: and ::1
+
+
+def _embedded_v4(ip: ipaddress.IPv6Address) -> list[ipaddress.IPv4Address]:
+    """IPv4 addresses an IPv6 address carries: mapped (::ffff:a.b.c.d), compatible (::a.b.c.d), NAT64
+    (64:ff9b::a.b.c.d) and 6to4 (2002:a.b.c.d::). A connection to one reaches that IPv4 host."""
+    found = []
+    if ip.ipv4_mapped is not None:
+        found.append(ip.ipv4_mapped)
+    if ip in _IPV4_COMPATIBLE or ip in _NAT64:
+        found.append(ipaddress.IPv4Address(ip.packed[-4:]))
+    if ip.sixtofour is not None:
+        found.append(ip.sixtofour)
+    return found
+
+
 def _blocked(ip: ipaddress.IPv4Address | ipaddress.IPv6Address) -> bool:
-    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address):
+        if ip in _IPV4_COMPATIBLE:
+            return True  # nothing public lives in ::/96
+        if any(_blocked(v4) for v4 in _embedded_v4(ip)):
+            return True
     # is_global is False for private, loopback, link-local (incl. 169.254.169.254), shared 100.64/10, unspecified,
     # reserved and documentation ranges. Multicast is listed on its own because some are "global" by flag.
     return ip.is_multicast or not ip.is_global

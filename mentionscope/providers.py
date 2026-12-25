@@ -21,7 +21,7 @@ from typing import NamedTuple
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__
-from .safety import clean
+from .safety import clean, remember_key
 
 UA = f"mentionscope/{__version__} (+https://github.com/Esspry-LLC/mentionscope)"
 OPENROUTER = "https://openrouter.ai/api/v1"
@@ -136,6 +136,8 @@ class Ctx:
 
     def __init__(self, keys=None, prices=None, extract=None):
         self.keys = dict(keys or {})
+        for k in self.keys.values():
+            remember_key(k)  # so redact() knows exactly the keys this run uses
         self.prices = dict(prices or {})
         self.extract = extract  # model that extracts names from live answers, only when the user chose one
 
@@ -200,6 +202,7 @@ def find_key(provider: str):
     for name in PROVIDERS[provider].envs:
         k = env_value(name)
         if k:
+            remember_key(k)
             return k
     return None
 
@@ -237,6 +240,19 @@ def _note_remote(base: str) -> None:
             f"Your questions will be sent to {clean(host, 100)}.",
             file=sys.stderr,
         )
+
+
+def origin_of(base: str) -> str:
+    """scheme://host[:port] of a URL: no user name, password, path or query, so a message cannot carry them."""
+    try:
+        p = urlsplit(base)
+        host = p.hostname or "?"
+        port = p.port
+    except ValueError:
+        return "an invalid address"
+    if ":" in host:
+        host = f"[{host}]"
+    return f"{clean(p.scheme, 10)}://{clean(host, 100)}" + (f":{port}" if port else "")
 
 
 def local_base() -> str:
@@ -329,35 +345,38 @@ class _RefuseRedirects(urllib.request.HTTPRedirectHandler):
 
 
 _OPENER = urllib.request.build_opener(_RefuseRedirects)
+# A local model server is reached directly: HTTP_PROXY and HTTPS_PROXY must not see the questions.
+_LOCAL_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}), _RefuseRedirects)
 
-# Headers that carry a key. They are attached with add_unredirected_header and only over https.
-SECRET_HEADERS = frozenset({"authorization", "x-api-key", "api-key", "x-goog-api-key", "proxy-authorization"})
+# The only headers that may go out over plain http://. Anything else, such as a key header, needs https://.
+PLAIN_HTTP_HEADERS = frozenset({"content-type", "user-agent", "accept"})
 
 
-def _check_key_transport(url: str) -> None:
-    """Raise InsecureTransport unless `url` is https. Called before any connection is made."""
-    if urlsplit(url).scheme.lower() != "https":
+def _check_transport(url: str, extra: dict) -> None:
+    """Raise InsecureTransport before any connection when a key or any caller-supplied header would go over
+    plain http://. Only the headers in PLAIN_HTTP_HEADERS may."""
+    if urlsplit(url).scheme.lower() == "https":
+        return
+    if any(name.lower() not in PLAIN_HTTP_HEADERS for name in extra):
         raise InsecureTransport("refusing to send an API key over plain http://; provider calls need https://")
 
 
-def http_json(url, body=None, key=None, timeout=120, headers=None):
-    """POST (with a body) or GET JSON. Redirects are never followed. A key goes only in headers that are not
-    copied anywhere else, and only over https."""
+def http_json(url, body=None, key=None, timeout=120, headers=None, local=False):
+    """POST (with a body) or GET JSON. Redirects are never followed. A key and every caller-supplied header go
+    in a form urllib does not copy to another host, and only over https. `local` bypasses any proxy."""
     data = json.dumps(body).encode() if body is not None else None
     h = {"Content-Type": "application/json", "User-Agent": UA}
-    if url.startswith(OPENROUTER):
+    https = urlsplit(url).scheme.lower() == "https"
+    if https and url.startswith(OPENROUTER):
         h.update({"X-Title": "mentionscope", "HTTP-Referer": "https://github.com/Esspry-LLC/mentionscope"})
-    secret = {}
+    extra = dict(headers or {})
     if key:
-        secret["Authorization"] = "Bearer " + key
-    for name, value in (headers or {}).items():
-        (secret if name.lower() in SECRET_HEADERS else h)[name] = value
-    if secret:
-        _check_key_transport(url)
+        extra["Authorization"] = "Bearer " + key
+    _check_transport(url, extra)
     req = urllib.request.Request(url, data, h)
-    for name, value in secret.items():
+    for name, value in extra.items():
         req.add_unredirected_header(name, value)
-    with _OPENER.open(req, timeout=timeout) as f:
+    with (_LOCAL_OPENER if local else _OPENER).open(req, timeout=timeout) as f:
         return json.load(f)
 
 
@@ -368,10 +387,10 @@ _CREDIT = re.compile(
 )
 
 
-def _post(url, body, key=None, headers=None, timeout=120):
+def _post(url, body, key=None, headers=None, timeout=120, local=False):
     """POST JSON. A quota or credit problem becomes an HTTP 402 error, whatever code the vendor used."""
     try:
-        return http_json(url, body, key, timeout, headers)
+        return http_json(url, body, key, timeout, headers, local)
     except urllib.error.HTTPError as e:
         if e.code in (400, 403, 429):
             try:
@@ -407,20 +426,20 @@ def _num(x):
     return x if isinstance(x, (int, float)) and not isinstance(x, bool) and x >= 0 else None
 
 
-def _openai_compat(spec, url, key, mid, messages, web, max_tokens):
+def _openai_compat(spec, url, key, mid, messages, web, max_tokens, local=False):
     body = {"model": mid, "messages": messages, spec.token_param: max_tokens}
     if not web:
         body["temperature"] = 0.7
     headers: dict[str, str] = {}
     try:
-        j = _post(url, body, key, headers)
+        j = _post(url, body, key, headers, local=local)
     except urllib.error.HTTPError as e:
         if e.code != 400 or "temperature" not in body:
             raise
         e.close()  # some models (reasoning models) refuse temperature: retry once without it, same token parameter
         body.pop("temperature")
         body[spec.token_param] = max(max_tokens, 1200)  # reasoning tokens count against the limit
-        j = _post(url, body, key, headers)
+        j = _post(url, body, key, headers, local=local)
     msg = (j.get("choices") or [{}])[0].get("message") or {}
     sources = []
     if web:
@@ -468,14 +487,14 @@ def chat(key, model, messages, web=False, max_tokens=300):
         base = local_base()
         try:
             text, sources, _, _ = _openai_compat(
-                spec, base + "/chat/completions", None, mid, messages, False, max_tokens
+                spec, base + "/chat/completions", None, mid, messages, False, max_tokens, local=True
             )
         except urllib.error.HTTPError:
             raise
         except (urllib.error.URLError, OSError) as e:
             why = str(getattr(e, "reason", e)) or type(e).__name__
             raise Unreachable(
-                f"could not reach the local model server at {base} ({why}). Is it running? "
+                f"could not reach the local model server at {origin_of(base)} ({why}). Is it running? "
                 "Ollama: start it (ollama serve) and pull the model; LM Studio: start its local server. "
                 f"If it listens elsewhere, set {LOCAL_ENV}."
             ) from None

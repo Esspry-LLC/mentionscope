@@ -12,7 +12,7 @@ Keys are read from environment variables (and, on Windows, the user environment 
 
 Everything mentionscope produces (results, reports, generated files) stays in the folder you choose. A results file holds your questions and the models' answers, and it stays wherever you write it. mentionscope never uploads or syncs it.
 
-mentionscope has no telemetry, no update checks and no crash reports. Tests enforce this: they fail if the source names a new host or if any command contacts a host other than the one you pointed it at.
+mentionscope has no telemetry, no update checks and no crash reports. Tests guard this: they fail if the source names a host that is not on an explicit list, if any command or MCP tool contacts a host other than the one you pointed it at (in the paths the tests run), or if importing a module opens a connection. They are a safety net for reviewers, not a proof against a deliberately hidden change; the details are in the [threat model](docs/threat-model.md).
 
 If you set `MENTIONSCOPE_LOCAL_URL` to an address that is not on your machine, your questions go to that host. mentionscope prints one line on stderr naming it.
 

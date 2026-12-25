@@ -5,3 +5,4 @@ mypy==2.5.0
 coverage==7.18.0
 pre-commit==4.7.0
 build==1.6.1
+hatchling==1.33.0

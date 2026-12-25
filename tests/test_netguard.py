@@ -82,6 +82,26 @@ class CheckUrl(unittest.TestCase):
             with self.subTest(ip):
                 self.blocked(f"http://{ip}/")
 
+    def test_ipv6_forms_that_carry_a_private_ipv4_are_refused(self):
+        for ip in (
+            "[::127.0.0.1]",  # IPv4-compatible
+            "[::7f00:1]",
+            "[::10.0.0.5]",
+            "[::169.254.169.254]",
+            "[::ffff:7f00:1]",  # IPv4-mapped, hex form
+            "[::ffff:a9fe:a9fe]",
+            "[64:ff9b::7f00:1]",  # NAT64
+            "[64:ff9b::a9fe:a9fe]",
+            "[64:ff9b::10.0.0.1]",
+            "[2002:7f00:1::]",  # 6to4
+            "[2002:a9fe:a9fe::1]",
+        ):
+            with self.subTest(ip):
+                self.blocked(f"http://{ip}/")
+
+    def test_ipv6_with_a_public_ipv4_inside_is_not_refused_for_that_reason(self):
+        netguard.check_url("http://[64:ff9b::808:808]/", resolver_for({}))  # NAT64 for 8.8.8.8
+
     def test_a_name_is_refused_if_any_address_is_private(self):
         self.blocked("https://mixed.test/", **{"mixed.test": ["93.184.216.34", "10.0.0.5"]})
         self.blocked("https://localhost/", localhost=["127.0.0.1"])

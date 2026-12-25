@@ -1,5 +1,5 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"]  # exact, and equal to requirements-dev.txt (a test checks)
 build-backend = "hatchling.build"
 
 [project]
@@ -59,7 +59,8 @@ include = ["/mentionscope", "/tests", "/skills", "/examples", "/docs", "/schemas
            "/.claude-plugin", "/.gitattributes", "/.pre-commit-config.yaml", "/action.yml", "/plugin.json",
            "/gemini-extension.json", "/server.json", "/GEMINI.md", "/README.md", "/LICENSE", "/CHANGELOG.md",
            "/SECURITY.md", "/CONTRIBUTING.md", "/CODE_OF_CONDUCT.md", "/PRIVACY.md", "/ROADMAP.md", "/SUPPORT.md",
-           "/CITATION.cff", "/pyproject.toml", "/requirements-dev.txt"]
+           "/CITATION.cff", "/pyproject.toml", "/requirements-dev.txt",
+           "/requirements-release.txt"]
 
 [tool.ruff]
 target-version = "py310"

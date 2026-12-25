@@ -33,6 +33,13 @@ class FakeResp:
         return False
 
 
+@contextlib.contextmanager
+def both(fake):
+    """Replace the network calls of both openers (the one that honours proxies and the direct one for local:)."""
+    with mock.patch.object(P._OPENER, "open", fake), mock.patch.object(P._LOCAL_OPENER, "open", fake):
+        yield fake
+
+
 def http_error(url, code, body=b""):
     return urllib.error.HTTPError(url, code, "err", {}, io.BytesIO(body))
 
@@ -69,7 +76,7 @@ def ctx_for(model, price=P.Price(2e-6, 10e-6)):
 
 def run_chat(model, handler, **kw):
     net = FakeNet(handler)
-    with mock.patch.object(P._OPENER, "open", net):
+    with both(net):
         out = P.chat(ctx_for(model), model, kw.pop("messages", MSGS), **kw)
     return out, net
 
@@ -165,7 +172,7 @@ class Adapters(unittest.TestCase):
         with mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(P.LOCAL_ENV, None)
             net = FakeNet(lambda u, h, b: oa_reply())
-            with mock.patch.object(P._OPENER, "open", net):
+            with both(net):
                 text, src, cost = P.chat(P.Ctx(), "local:llama3.2:3b", MSGS)
         url, h, b = net.calls[0]
         self.assertEqual(url, "http://localhost:11434/v1/chat/completions")
@@ -177,7 +184,7 @@ class Adapters(unittest.TestCase):
         net = FakeNet(lambda u, h, b: oa_reply())
         with (
             mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:1234/v1/"}),
-            mock.patch.object(P._OPENER, "open", net),
+            both(net),
         ):
             P.chat(P.Ctx(), "local:qwen", MSGS)
         self.assertEqual(net.calls[0][0], "http://localhost:1234/v1/chat/completions")
@@ -197,7 +204,7 @@ class Adapters(unittest.TestCase):
             "usage": {"cost": 0.003},
         }
         net = FakeNet(lambda u, h, b: reply)
-        with mock.patch.object(P._OPENER, "open", net):
+        with both(net):
             out = P.chat(P.Ctx({"openrouter": SECRET}), "openai/gpt-x", MSGS, web=True)
             P.chat(SECRET, "openai/gpt-x", MSGS)  # a plain string is an OpenRouter key
         self.assertEqual(out, ("hi", ["https://a.com"], 0.003))
@@ -242,7 +249,7 @@ class Adapters(unittest.TestCase):
         def handler(u, h, b):
             raise http_error(u, 400, b"bad request")
 
-        with mock.patch.object(P._OPENER, "open", FakeNet(handler)):
+        with both(FakeNet(handler)):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
         self.assertEqual(r["error"], "HTTP 400")
 
@@ -266,7 +273,7 @@ class Adapters(unittest.TestCase):
             raise http_error(u, 400, b'{"error":{"message":"max_tokens too large"}}')
 
         net = FakeNet(handler)
-        with mock.patch.object(P._OPENER, "open", net):
+        with both(net):
             r = v.ask(ctx_for("anthropic:c"), "anthropic:c", "q?", BRAND)
         self.assertEqual(r["error"], "HTTP 400")
         self.assertEqual(len(net.calls), 1)
@@ -276,7 +283,7 @@ class Adapters(unittest.TestCase):
             raise http_error(u, 401, b"bad key")
 
         net = FakeNet(boom)
-        with mock.patch.object(P._OPENER, "open", net):
+        with both(net):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
         self.assertEqual(r["error"], "HTTP 401")
         self.assertNotIn(SECRET, json.dumps(r))
@@ -293,7 +300,7 @@ class Adapters(unittest.TestCase):
                 def handler(u, h, b):
                     raise http_error(u, code, body)
 
-                with mock.patch.object(P._OPENER, "open", FakeNet(handler)):
+                with both(FakeNet(handler)):
                     r = v.ask(ctx_for("anthropic:c"), "anthropic:c", "q?", BRAND)
                 self.assertEqual(r["error"], "HTTP 402")
 
@@ -302,7 +309,7 @@ class Adapters(unittest.TestCase):
             raise http_error(u, 429, b"slow down")
 
         with (
-            mock.patch.object(P._OPENER, "open", FakeNet(handler)),
+            both(FakeNet(handler)),
             mock.patch.object(v.time, "sleep", lambda s: None),
         ):
             r = v.ask(ctx_for("openai:gpt-x"), "openai:gpt-x", "q?", BRAND)
@@ -375,7 +382,7 @@ class Cli(unittest.TestCase):
         keyed = dict(env or {})
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(P._OPENER, "open", net),
+            both(net),
             mock.patch.object(v, "models_catalog", lambda: self.catalog if catalog is None else catalog),
             mock.patch.object(P, "env_value", lambda n: keyed.get(n)),
             mock.patch.dict(os.environ, {}, clear=False),
@@ -627,18 +634,18 @@ class LocalDown(unittest.TestCase):
             calls.append(1)
             raise urllib.error.URLError(ConnectionRefusedError(10061, "connection refused"))
 
-        with mock.patch.object(P._OPENER, "open", boom), mock.patch.dict(os.environ, {}, clear=False):
+        with both(boom), mock.patch.dict(os.environ, {}, clear=False):
             os.environ.pop(P.LOCAL_ENV, None)
             r = v.ask(P.Ctx(), "local:llama3.2:3b", "q?", BRAND)
         self.assertEqual(r["error"], "unreachable")
-        self.assertIn("http://localhost:11434/v1", r["error_detail"])
+        self.assertIn("http://localhost:11434 (", r["error_detail"])
         self.assertIn("Ollama", r["error_detail"])
         self.assertEqual(len(calls), 1)
 
     def test_cli_exits_2_with_the_cause_when_nothing_is_reachable(self):
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(P._OPENER, "open", self.refuse),
+            both(self.refuse),
             mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
@@ -647,7 +654,7 @@ class LocalDown(unittest.TestCase):
                 ["visibility", "--brand", "Acme", "--questions", self.q, "--out", self.out, "--models", "local:x"]
             )
         self.assertEqual(code, 2)
-        self.assertIn("could not reach the local model server at http://localhost:11434/v1", err.getvalue())
+        self.assertIn("could not reach the local model server at http://localhost:11434 (", err.getvalue())
         self.assertIn("connection refused", err.getvalue())
         self.assertNotIn("No usable answers", out.getvalue())
         self.assertNotIn("Traceback", err.getvalue())
@@ -661,7 +668,7 @@ class LocalDown(unittest.TestCase):
         net = FakeNet(handler)
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch.object(P._OPENER, "open", net),
+            both(net),
             mock.patch.object(P, "env_value", lambda n: "k" if n == "MISTRAL_API_KEY" else None),
             mock.patch.dict(os.environ, {P.LOCAL_ENV: "http://localhost:11434/v1"}),
             contextlib.redirect_stdout(out),
@@ -740,7 +747,7 @@ class ExtractionStaysWithNamedProviders(unittest.TestCase):
             seen.append(u)
             return oa_reply("Acme is great", citations=["https://acme.com/x"])
 
-        with mock.patch.object(P._OPENER, "open", FakeNet(handler)):
+        with both(FakeNet(handler)):
             ctx = P.Ctx({"perplexity": "k"}, {"perplexity:sonar": P.Price(1e-6, 1e-6)})
             r = v.ask(ctx, "perplexity:sonar", "best plumber?", BRAND, "live")
         self.assertEqual(set(seen), {"https://api.perplexity.ai/chat/completions"})
