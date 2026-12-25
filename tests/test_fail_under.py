@@ -65,6 +65,13 @@ class ScanGate(unittest.TestCase):
         self.assertEqual(self.run_scan([dead(), report("b.test", 99)], "--fail-under", "1")[0], 1)
         self.assertEqual(self.run_scan([report("b.test", 0)], "--fail-under", "0")[0], 0)
 
+    def test_unreachable_site_gets_one_stderr_line_at_any_threshold(self):
+        for n in ("0", "50"):
+            code, err = self.run_scan([dead("gone.test")], "--fail-under", n)
+            self.assertEqual(code, 1)
+            self.assertEqual(err.count("gone.test"), 1, err)
+            self.assertIn("could not be reached", err)
+
     def test_zero_never_fails_a_site_that_was_read(self):
         self.assertEqual(self.run_scan([report("a.test", 0)], "--fail-under", "0")[0], 0)
 

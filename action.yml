@@ -32,6 +32,12 @@ inputs:
     description: Python used to run mentionscope (3.10 or newer).
     required: false
     default: "3.12"
+  fail-job:
+    description: >-
+      "true" (default): the job fails when `passed` is false. "false": the action only reports, sets the outputs
+      and exits 0, so a later step can decide what to do. Bad input still fails the job.
+    required: false
+    default: "true"
 
 outputs:
   scan-score:
@@ -44,7 +50,9 @@ outputs:
     description: Mean of the per-domain average page scores. Empty when pages did not run.
     value: ${{ steps.check.outputs.pages-average }}
   passed:
-    description: "true when every threshold was met, otherwise false."
+    description: >-
+      "true" only when mentionscope ran without a failure exit code (no result read, nothing unreachable) and every
+      threshold was met. Otherwise "false".
     value: ${{ steps.check.outputs.passed }}
 
 runs:
@@ -111,6 +119,15 @@ runs:
           report+=(--pages "${files[@]}" --page-domains "${DOMAINS[@]}")
         fi
 
-        # The report script applies the same thresholds to the JSON and writes the summary and outputs.
-        "${report[@]}" || status=1
-        exit "$status"
+        # The report script applies the same thresholds to the JSON, adds the commands' own exit status, and writes
+        # the summary and outputs. This step ends with 0 so that the outputs are always set; the next step fails
+        # the job when `passed` is false (unless fail-job is "false").
+        "${report[@]}" --cli-status "$status" || true
+        exit 0
+
+    - name: Fail the job when a check failed
+      if: ${{ steps.check.outputs.passed != 'true' && inputs.fail-job != 'false' }}
+      shell: bash
+      run: |
+        echo "::error title=mentionscope::a check failed, see the job summary and the log above"
+        exit 1

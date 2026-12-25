@@ -99,6 +99,16 @@ class Urls(unittest.TestCase):
         self.assertIn("homepage_readable", ids)
         self.assertFalse(ids["ai_bots_allowed"].passed)  # robots.txt still checked
 
+    def test_wall_skips_every_on_page_check(self):
+        # the wall's own page says nothing about the site: no schema, title, h1 or depth verdicts
+        for status in (401, 403, 429, 503):
+            rep = analyze("n.test", "https://n.test/", status, "", 404, "", 200, "User-agent: *\nAllow: /\n")
+            ids = {f.id for f in rep.findings}
+            self.assertEqual(ids & {"schema_present", "title", "h1", "server_rendered", "content_depth"}, set(), status)
+            self.assertIn("homepage_readable", ids)
+            self.assertIn("llms_txt", ids)
+            self.assertIn("ai_bots_allowed", ids)
+
     def test_small_static_page_is_not_called_js_rendered(self):
         rep = analyze(
             "e.test", "https://e.test/", 200, "<html><title>Example Domain</title><h1>Hi</h1></html>", 404, "", 404, ""

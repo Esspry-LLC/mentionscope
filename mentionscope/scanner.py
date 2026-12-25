@@ -413,8 +413,8 @@ def analyze(
     real = llms_status == 200 and llms_text.strip() and "<html" not in llms_text[:300].lower()
     F(Finding("llms_txt", 20, bool(real), "present" if real else f"missing or not a real map (HTTP {llms_status})"))
 
-    # structured data (skipped for a cut-off homepage: the JSON-LD may sit after the cut)
-    if not truncated:
+    # structured data (skipped for a cut-off homepage, whose JSON-LD may sit after the cut, and for a bot wall)
+    if not (truncated or walled):
         blocks, types = jsonld(html)
         F(Finding("schema_present", 25, len(blocks) > 0, f"{len(blocks)} JSON-LD block(s)" if blocks else "no JSON-LD"))
         if blocks:

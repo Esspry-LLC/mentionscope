@@ -54,7 +54,7 @@ class ActionMetadata(unittest.TestCase):
         outputs = head.split("\noutputs:")[1]
         self.assertEqual(
             re.findall(r"^  ([a-z-]+):$", inputs, re.M),
-            ["domains", "run", "pages-limit", "fail-under-scan", "fail-under-pages", "python-version"],
+            ["domains", "run", "pages-limit", "fail-under-scan", "fail-under-pages", "python-version", "fail-job"],
         )
         self.assertEqual(
             re.findall(r"^  ([a-z-]+):$", outputs, re.M), ["scan-score", "pages-score", "pages-average", "passed"]
@@ -85,6 +85,22 @@ class ActionMetadata(unittest.TestCase):
         self.assertIn("push:", ex)
         for name in ("domains", "run", "pages-limit", "fail-under-scan", "fail-under-pages"):
             self.assertIn(f"{name}:", ex)
+
+    def test_the_check_step_always_ends_ok_and_a_last_step_fails_the_job(self):
+        check = self.y.split("- name: Check\n")[1].split("- name: Fail the job")[0]
+        self.assertTrue(check.rstrip().endswith("exit 0"))
+        tail = self.y.split("- name: Fail the job when a check failed")[1]
+        self.assertIn("steps.check.outputs.passed != 'true'", tail)
+        self.assertIn("inputs.fail-job != 'false'", tail)
+        self.assertIn("exit 1", tail)
+
+    def test_self_test_asserts_the_failing_outputs(self):
+        w = text(".github", "workflows", "action-self-test.yml")
+        self.assertIn('fail-job: "false"', w)
+        self.assertIn('[[ "$STRICT_PASSED" == false ]]', w)
+        self.assertIn('[[ "$STRICT_SCORE" =~ ^[0-9]+$ ]]', w)
+        self.assertIn("http://127.0.0.1:1", w)
+        self.assertIn("continue-on-error: true", w)
 
     def test_self_test_runs_the_local_action_on_push_and_pr(self):
         w = text(".github", "workflows", "action-self-test.yml")
@@ -262,6 +278,23 @@ class ReportScript(unittest.TestCase):
         code, md, out = self.run_report(audits=[empty])
         self.assertEqual(code, 1)
         self.assertEqual(out["pages-score"], "")
+
+    def test_a_failing_cli_status_makes_passed_false_even_without_a_threshold(self):
+        with tempfile.TemporaryDirectory() as d:
+            sc = os.path.join(d, "scan.json")
+            with open(sc, "w", encoding="utf-8") as f:
+                json.dump(scan_json(("a.test", True)), f)
+            out = os.path.join(d, "o.txt")
+            argv = ["--scan", sc, "--output", out, "--summary", os.path.join(d, "s.md")]
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(R.main(argv + ["--cli-status", "0"]), 0)
+                self.assertEqual(R.main(argv + ["--cli-status", "1"]), 1)
+            with open(out, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+            self.assertIn("passed=true", lines)
+            self.assertIn("passed=false", lines)
+            with open(os.path.join(d, "s.md"), encoding="utf-8") as f:
+                self.assertIn("exited with code 1", f.read())
 
     def test_control_characters_never_reach_workflow_commands(self):
         self.assertEqual(R.clean("a\nb\r::set-output x\x1b"), "a b ::set-output x ")

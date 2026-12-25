@@ -26,7 +26,7 @@ def _opener_without_proxy():
 
 def check_local(base: str, timeout: float = LOCAL_TIMEOUT) -> tuple[bool, str]:
     """(reachable, note). Any HTTP answer counts as reachable: the server is there, whatever it says."""
-    url = base.rstrip("/") + "/models"
+    url = _without_userinfo(base).rstrip("/") + "/models"
     req = urllib.request.Request(url, headers={"User-Agent": P.UA})
     try:
         with _opener_without_proxy().open(req, timeout=timeout) as r:
@@ -39,11 +39,21 @@ def check_local(base: str, timeout: float = LOCAL_TIMEOUT) -> tuple[bool, str]:
         return False, type(reason).__name__
 
 
-def _shown_url(base: str) -> str:
-    """The server address without credentials or query, so a pasted report leaks nothing."""
+def _without_userinfo(base: str) -> str:
+    """The URL without user:pass@ and without a query or fragment (urllib would read the userinfo as part of the host)."""
     p = urlsplit(base)
-    host = p.hostname or "?"
+    host = p.hostname or ""
+    if ":" in host:
+        host = f"[{host}]"
     return f"{p.scheme}://{host}{':' + str(p.port) if p.port else ''}{p.path}"
+
+
+def _shown_url(base: str) -> str:
+    """The server address without credentials or query, so a pasted report leaks nothing.
+    Raises ValueError for a URL that cannot be parsed (bad IPv6 literal, port out of range)."""
+    p = urlsplit(base)
+    p.port  # noqa: B018 - raises ValueError for a port out of range
+    return _without_userinfo(base) if p.hostname else "?"
 
 
 def report(check=None) -> list[str]:
@@ -68,10 +78,13 @@ def report(check=None) -> list[str]:
         lines.append(f"  {e}")
     else:
         origin = "from " + P.LOCAL_ENV if P.env_value(P.LOCAL_ENV) else "default"
-        ok, note = check(base)
-        lines.append(
-            f"  {_shown_url(base)} ({origin}): {'reachable, ' + note if ok else 'not reachable (' + note + ')'}"
-        )
+        try:
+            shown = _shown_url(base)
+            ok, note = check(base)
+        except ValueError:
+            lines.append(f"  invalid URL (from {P.LOCAL_ENV}); fix it and run doctor again")
+        else:
+            lines.append(f"  {shown} ({origin}): {'reachable, ' + note if ok else 'not reachable (' + note + ')'}")
     lines.append("")
     lines.append("uv (needed for the uvx install of the MCP server)")
     for tool in ("uv", "uvx"):

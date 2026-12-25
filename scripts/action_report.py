@@ -89,6 +89,7 @@ def main(argv=None):
     ap.add_argument("--page-domains", nargs="*", default=[], help="the domain behind each --pages file, same order")
     ap.add_argument("--fail-under-scan", type=int, default=0)
     ap.add_argument("--fail-under-pages", type=int, default=0)
+    ap.add_argument("--cli-status", type=int, default=0, help="worst exit status of the mentionscope commands")
     ap.add_argument("--summary", help="file to append the markdown to (GITHUB_STEP_SUMMARY)")
     ap.add_argument("--output", help="file to append name=value lines to (GITHUB_OUTPUT)")
     a = ap.parse_args(argv)
@@ -109,6 +110,9 @@ def main(argv=None):
         problems += probs
         out["pages-score"] = "" if low is None else str(low)
         out["pages-average"] = "" if mean is None else str(mean)
+    if a.cli_status != 0 and not problems:
+        # e.g. every site unreachable: the CLI exits 1 even with a threshold of 0
+        problems.append(f"mentionscope exited with code {a.cli_status} (see the log above)")
     out["passed"] = "false" if problems else "true"
 
     body = "# mentionscope\n\n" + "\n".join(md)

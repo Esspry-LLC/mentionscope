@@ -123,10 +123,15 @@ def scan_main(argv):
     # --fail-under: any site below the threshold fails the run (an unreachable site has readiness 0)
     if a.fail_under is not None:
         low = [r for r in reps if r.readiness < a.fail_under]
-        for r in sorted(low, key=lambda r: r.readiness):
-            print(
-                f"mentionscope: {r.domain} scored {r.readiness}/100, below --fail-under {a.fail_under}", file=sys.stderr
-            )
+        for r in sorted(reps, key=lambda r: r.readiness):
+            if r.unreachable:  # said once per site, whatever the threshold, so a failed run is never silent
+                why = next((f.detail for f in r.findings if f.id == "reachable"), "unreachable")
+                print(f"mentionscope: {r.domain} could not be reached ({why}); readiness 0/100", file=sys.stderr)
+            elif r in low:
+                print(
+                    f"mentionscope: {r.domain} scored {r.readiness}/100, below --fail-under {a.fail_under}",
+                    file=sys.stderr,
+                )
         code = 1 if low else code
     return code
 

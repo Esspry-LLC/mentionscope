@@ -50,8 +50,38 @@ jobs:
           [[ "$AVERAGE" =~ ^[0-9]+(\.[0-9]+)?$ ]]
           [[ "$PASSED" == true ]]
 
-      - name: A threshold above the score fails the job
+      # fail-job: "false" reports without failing, so the outputs of a failing result can be asserted.
+      - name: A threshold above the score is reported
         id: strict
+        uses: ./
+        with:
+          domains: example.com
+          run: scan
+          fail-under-scan: "100"
+          fail-job: "false"
+
+      - name: An unreachable site is reported even with a threshold of 0
+        id: dead
+        uses: ./
+        with:
+          domains: http://127.0.0.1:1
+          run: scan
+          fail-job: "false"
+
+      - name: The failing results say so
+        shell: bash
+        env:
+          STRICT_PASSED: ${{ steps.strict.outputs.passed }}
+          STRICT_SCORE: ${{ steps.strict.outputs.scan-score }}
+          DEAD_PASSED: ${{ steps.dead.outputs.passed }}
+        run: |
+          echo "strict passed=$STRICT_PASSED score=$STRICT_SCORE; dead passed=$DEAD_PASSED"
+          [[ "$STRICT_PASSED" == false ]]
+          [[ "$STRICT_SCORE" =~ ^[0-9]+$ ]]
+          [[ "$DEAD_PASSED" == false ]]
+
+      - name: By default the same threshold fails the job
+        id: failing
         continue-on-error: true
         uses: ./
         with:
@@ -59,10 +89,10 @@ jobs:
           run: scan
           fail-under-scan: "100"
 
-      - name: The strict run failed
+      - name: The default run failed
         shell: bash
         env:
-          OUTCOME: ${{ steps.strict.outcome }}
+          OUTCOME: ${{ steps.failing.outcome }}
         run: |
           echo "outcome=$OUTCOME"
           [[ "$OUTCOME" == failure ]]

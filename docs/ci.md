@@ -46,6 +46,7 @@ A complete workflow with a monthly schedule and a run on every push is in [`exam
 | `fail-under-scan` | `0` | Fail when any domain's readiness is below this. 0 never fails on score. |
 | `fail-under-pages` | `0` | Fail when any audited page scores below this. 0 never fails on score. |
 | `python-version` | `3.12` | Python used to run mentionscope (3.10 or newer). |
+| `fail-job` | `true` | With `false` the action never fails the job on a result: it reports, sets the outputs and exits 0, so a later step can decide. Bad input still fails the job. |
 
 ### Outputs
 
@@ -54,9 +55,9 @@ A complete workflow with a monthly schedule and a run on every push is in [`exam
 | `scan-score` | The lowest readiness across the scanned domains. Empty when `scan` did not run. |
 | `pages-score` | The lowest page score across all audited pages. Empty when `pages` did not run. |
 | `pages-average` | The mean of the per-domain average page scores. Empty when `pages` did not run. |
-| `passed` | `true` when every threshold was met, otherwise `false`. |
+| `passed` | `true` only when the commands ended without a failure exit code (a site that could not be read counts) and every threshold was met. Otherwise `false`. |
 
-The report goes to the job summary: a table of readiness per domain with the failed checks, the full page audit with its fix list, and a final "passed" or "failed" section that names each offender. Failures are also raised as error annotations.
+The report goes to the job summary: a table of readiness per domain with the failed checks, the full page audit with its fix list, and a final "passed" or "failed" section that names each offender. Failures are also raised as error annotations. The check step always ends successfully and writes the outputs. A last step fails the job when `passed` is `false`, unless `fail-job` is `false`.
 
 ### What the action does
 

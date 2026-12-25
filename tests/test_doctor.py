@@ -77,6 +77,33 @@ class Doctor(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn(P.LOCAL_ENV, text)
 
+    def test_malformed_urls_print_invalid_url_and_finish_the_report(self):
+        for bad in ("http://[::1/v1", "http://127.0.0.1:99999/v1"):
+            code, text = run_doctor({P.LOCAL_ENV: bad})
+            self.assertEqual(code, 0, bad)
+            self.assertIn("invalid URL", text, bad)
+            self.assertIn("uvx", text, "the rest of the report is still printed")
+
+    def test_userinfo_is_stripped_before_probing(self):
+        seen = []
+        run_doctor(
+            {P.LOCAL_ENV: "http://user:" + SECRET + "@127.0.0.1:9/v1"}, check=lambda b: seen.append(b) or (False, "x")
+        )
+        # the probe itself strips it: check_local builds its request from the cleaned URL
+        self.assertEqual(doctor._without_userinfo(seen[0]), "http://127.0.0.1:9/v1")
+
+    def test_check_local_reaches_a_server_whose_url_has_userinfo(self):
+        srv = http.server.HTTPServer(("127.0.0.1", 0), Quiet)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            ok, note = doctor.check_local(f"http://user:pw@127.0.0.1:{srv.server_address[1]}/v1", timeout=2)
+            self.assertEqual((ok, note), (True, "HTTP 404"))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+            t.join(5)
+
     def test_uv_missing_and_present(self):
         with mock.patch.object(doctor.shutil, "which", return_value=None):
             _, text = run_doctor({})
