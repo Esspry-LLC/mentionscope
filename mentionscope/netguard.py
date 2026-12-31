@@ -88,16 +88,21 @@ def check_url(url: str, resolver=socket.getaddrinfo) -> None:
 
 
 class _CheckedRedirects(urllib.request.HTTPRedirectHandler):
-    def __init__(self, guard):
+    http_error_308 = urllib.request.HTTPRedirectHandler.http_error_302  # Python 3.10 has no handler for 308
+
+    def __init__(self, guard=None):
         self._guard = guard
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        self._guard(urljoin(req.full_url, newurl))
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
+        if self._guard is not None:
+            self._guard(urljoin(req.full_url, newurl))
+        # Python 3.10 refuses the code 308 here. For the GET requests made here it means the same as 307.
+        return super().redirect_request(req, fp, 307 if code == 308 else code, msg, headers, newurl)
 
 
-def opener(guard, context=None):
-    """A urllib opener that calls guard(url) before following each redirect."""
+def opener(guard=None, context=None):
+    """A urllib opener that calls guard(url), if given, before following each redirect. It follows HTTP 308 on every
+    Python version."""
     handlers: list[urllib.request.BaseHandler] = [_CheckedRedirects(guard)]
     if context is not None:
         handlers.append(urllib.request.HTTPSHandler(context=context))

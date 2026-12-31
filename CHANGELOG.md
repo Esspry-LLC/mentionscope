@@ -4,6 +4,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Fixed
+- `scan` and `pages` now follow an HTTP 308 redirect on Python 3.10, as they already did on later versions. Before, a site that answered with 308 was reported as unreachable there. The MCP server's private-address check sees the target of a 308 too.
+- A page address with an invalid port (such as `https://example.com:99999/`) no longer ends the report with an error. It is shown as it was found.
+- An IPv6 address keeps its brackets when a report shows it. An IPv6 address that carries an IPv4 one (`[::ffff:192.0.2.1]`) is now refused as a target like every other IPv6 address; before, it was turned into a broken address.
+
 ## [0.5.1] - 2026-12-25
 
 Security hardening. No change to scores, output formats or costs.

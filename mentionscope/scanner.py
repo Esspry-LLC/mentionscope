@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import ssl
+import sys
 import urllib.error
 import urllib.request
 from dataclasses import asdict, dataclass, field
@@ -163,15 +164,17 @@ def ascii_url(url: str) -> str:
         return url
     if not host or p.scheme.lower() not in ("http", "https"):
         return url
-    h = ascii_host(host)
-    if ":" in h:
-        h = f"[{h}]"
-    netloc = h + (f":{port}" if port else "")
+    netloc = _bracket(ascii_host(host)) + (f":{port}" if port else "")
     return (
         f"{p.scheme.lower()}://{netloc}"
         + quote(p.path or "/", safe="/%:@!$&'()*+,;=-._~")
         + (("?" + quote(p.query, safe="=&%+/?:@!$'()*,;-._~")) if p.query else "")
     )
+
+
+def _bracket(host: str) -> str:
+    """An IPv6 address needs its brackets back when it goes into a URL: urlsplit().hostname drops them."""
+    return f"[{host}]" if ":" in host else host
 
 
 _PCT_RUN = re.compile(r"(?:%[0-9A-Fa-f]{2})+")
@@ -183,7 +186,8 @@ def readable_url(url: str) -> str:
     ASCII signs such as | or < stay encoded, so decoding cannot bring back what clean() would have removed."""
     try:
         p = urlsplit(url)
-        host = display_host(p.hostname or "")
+        host = _bracket(display_host(p.hostname or ""))
+        port = f":{p.port}" if p.port else ""
     except ValueError:
         return url
     if not host or not p.scheme:
@@ -202,7 +206,6 @@ def readable_url(url: str) -> str:
             for c in t
         )
 
-    port = f":{p.port}" if p.port else ""
     return (
         f"{p.scheme}://{host}{port}" + _PCT_RUN.sub(one, p.path) + ("?" + _PCT_RUN.sub(one, p.query) if p.query else "")
     )
@@ -233,7 +236,7 @@ def normalize(target: str):
         port = p.port
     except ValueError:
         return None, None, None
-    if not host or "." not in host and host != "localhost":
+    if not host or ":" in host or "." not in host and host != "localhost":
         return None, None, None
     netloc = display_host(host) + (f":{port}" if port else "")
     page = ascii_url(
@@ -254,7 +257,13 @@ def origin_of(url: str) -> str:
 def _open(req, guard):
     """urlopen, or (with a guard) the same but the guard sees the address first and again at every redirect."""
     if guard is None:
-        return urllib.request.urlopen(req, timeout=TIMEOUT, context=_ctx)
+        try:
+            return urllib.request.urlopen(req, timeout=TIMEOUT, context=_ctx)
+        except urllib.error.HTTPError as e:
+            if e.code != 308 or sys.version_info >= (3, 11):
+                raise
+            e.close()  # Python 3.10 does not follow 308: ask again with an opener that does
+            return netguard.opener(None, _ctx).open(req, timeout=TIMEOUT)
     guard(req.full_url)
     return netguard.opener(guard, _ctx).open(req, timeout=TIMEOUT)
 
